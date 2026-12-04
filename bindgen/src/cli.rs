@@ -1,3 +1,4 @@
+use anyhow::{bail, Result};
 use camino::Utf8PathBuf;
 use clap::{Args, Parser, Subcommand};
 
@@ -19,7 +20,16 @@ pub enum Commands {
         args: StandardArgs,
 
         /// Directory in which to write generated files.
-        out_dir: Utf8PathBuf,
+        #[clap(value_name = "OUT_DIR")]
+        out_dir: Option<Utf8PathBuf>,
+
+        /// Path to a compiled library (alternative to the SOURCE positional).
+        #[clap(long = "library", value_name = "PATH")]
+        library: Option<Utf8PathBuf>,
+
+        /// Directory in which to write generated files (alternative to OUT_DIR).
+        #[clap(long = "out-dir", value_name = "DIR")]
+        out_dir_flag: Option<Utf8PathBuf>,
     },
 
     /// Print the general IR for the source (debugging aid)
@@ -29,7 +39,41 @@ pub enum Commands {
     },
 }
 
-#[derive(Args, Default)]
+impl Commands {
+    /// Resolve `--library`/`--out-dir` against the positional forms.
+    pub fn resolve_generate(self) -> Result<(StandardArgs, Utf8PathBuf)> {
+        match self {
+            Commands::Generate {
+                mut args,
+                out_dir,
+                library,
+                out_dir_flag,
+            } => {
+                if library.is_some() && args.source.is_some() {
+                    bail!("pass either the SOURCE positional or --library, not both");
+                }
+                if let Some(library) = library {
+                    args.source = Some(library);
+                }
+                let Some(source) = args.source.clone() else {
+                    bail!("a source library, UDL file or src:<crate> is required");
+                };
+                args.source = Some(source);
+
+                let out_dir = match (out_dir_flag, out_dir) {
+                    (Some(_), Some(_)) => bail!("pass either OUT_DIR or --out-dir, not both"),
+                    (Some(flag), None) => flag,
+                    (None, Some(dir)) => dir,
+                    (None, None) => bail!("an output directory is required"),
+                };
+                Ok((args, out_dir))
+            }
+            Commands::Inspect { .. } => unreachable!("inspect does not generate bindings"),
+        }
+    }
+}
+
+#[derive(Args, Default, Clone)]
 pub struct StandardArgs {
     /// Source to generate bindings from.
     ///
@@ -38,7 +82,8 @@ pub struct StandardArgs {
     /// * Path to a library file
     /// * Path to a UDL file
     /// * `src:[crate-name]` to generate from Rust sources
-    pub source: Utf8PathBuf,
+    #[clap(value_name = "SOURCE")]
+    pub source: Option<Utf8PathBuf>,
 
     /// Limit binding generation to a single crate.
     #[clap(long = "crate")]
@@ -67,4 +112,12 @@ pub struct StandardArgs {
     /// Target triple to use when generating from Rust sources.
     #[clap(long)]
     pub target: Option<String>,
+}
+
+impl StandardArgs {
+    pub fn source_path(&self) -> Result<&camino::Utf8Path> {
+        self.source
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("a source library, UDL file or src:<crate> is required"))
+    }
 }

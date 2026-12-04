@@ -21,12 +21,17 @@ See `plans/parity.md` for the live status and `plans/inventory/` for details.
 
 ```bash
 cargo build -p uniffi-fixture-arithmetic
+
+# Both the positional form and the upstream-style flags work:
 cargo run -p uniffi-bindgen-crystal -- generate \
-  target/debug/libuniffi_arithmetic.dylib \
-  out/
+  --library target/debug/libuniffi_arithmetic.dylib \
+  --out-dir out/
 
 CRYSTAL_LIBRARY_PATH=target/debug crystal run out/try.cr
 ```
+
+`--config` reads `[bindings.crystal]` overrides; a crate-level `uniffi.toml`
+next to the Rust crate is discovered automatically.
 
 `--crate <name>` limits generation to one crate in the library, and
 `--config uniffi.toml` reads `[bindings.crystal]` settings.

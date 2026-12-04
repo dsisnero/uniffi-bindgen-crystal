@@ -20,7 +20,10 @@ use cli::{Cli, Commands, StandardArgs};
 
 pub fn main() -> Result<()> {
     match Cli::parse().command {
-        Commands::Generate { args, out_dir } => generate_bindings_from_args(args, &out_dir),
+        generate @ Commands::Generate { .. } => {
+            let (args, out_dir) = generate.resolve_generate()?;
+            generate_bindings_from_args(args, &out_dir)
+        }
         Commands::Inspect { args } => {
             let root = load_general_root(&args)?;
             println!("{root:#?}");
@@ -32,7 +35,7 @@ pub fn main() -> Result<()> {
 /// Generate Crystal bindings from a library file, UDL file, or `src:[crate]`.
 pub fn generate_bindings(source: &str, out_dir: &Utf8Path) -> Result<()> {
     let args = StandardArgs {
-        source: source.into(),
+        source: Some(source.into()),
         ..StandardArgs::default()
     };
     generate_bindings_from_args(args, out_dir)
@@ -63,11 +66,12 @@ pub fn load_initial_root(args: &StandardArgs) -> Result<initial::Root> {
         GlobalConfig::default()
     };
 
+    let source = args.source_path()?;
     let loader = BindgenLoader::new(paths, global_config).with_target(args.target.clone());
     let metadata = loader
-        .load_metadata(&args.source)
-        .with_context(|| format!("loading metadata from '{}'", args.source))?;
-    loader.load_pipeline_initial_root(&args.source, metadata)
+        .load_metadata(source)
+        .with_context(|| format!("loading metadata from '{source}'"))?;
+    loader.load_pipeline_initial_root(source, metadata)
 }
 
 pub fn load_general_root(args: &StandardArgs) -> Result<pipeline::Root> {

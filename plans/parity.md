@@ -85,6 +85,8 @@ Evidence: 76 specs across arithmetic (11), objects (11), types (12), callbacks
 - No Askama templates: rendering is procedural Rust. Rationale: the general IR
   types are foreign and would each need wrapper types for templates; procedural
   rendering keeps all naming/lifting logic unit-testable without a second layer.
+- The CLI accepts both `generate <source> <out-dir>` and
+  `generate --library <path> --out-dir <dir>`.
 - `Config` supports `module_name`, `cdylib_name`, `omit_checksums` and
   `custom_types`; type/field renames are handled by the upstream IR
   (`[bindings.crystal.rename.<namespace>]`).
