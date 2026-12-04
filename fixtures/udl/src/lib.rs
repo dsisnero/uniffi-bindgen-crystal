@@ -44,11 +44,7 @@ pub fn opposite(direction: Direction) -> Direction {
 }
 
 pub fn divide(dividend: u32, divisor: u32) -> Result<u32, UdlError> {
-    if divisor == 0 {
-        Err(UdlError::DivideByZero)
-    } else {
-        Ok(dividend / divisor)
-    }
+    dividend.checked_div(divisor).ok_or(UdlError::DivideByZero)
 }
 
 pub struct Defaults {
