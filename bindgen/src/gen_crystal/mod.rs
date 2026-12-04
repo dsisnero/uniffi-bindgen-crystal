@@ -34,10 +34,11 @@ pub fn generate(
     std::fs::create_dir_all(out_dir)?;
     runtime::write(out_dir)?;
     for ns in root.namespaces.values() {
+        let namespace_config = config.for_namespace(ns.config_toml.as_deref());
         let ctx = Context {
             root: &root,
             namespace: ns,
-            config,
+            config: &namespace_config,
             emitted_converters: RefCell::new(HashSet::new()),
         };
         lib_file::write(&ctx, out_dir)?;
@@ -88,6 +89,10 @@ impl Context<'_> {
                 }
                 _ => None,
             })
+    }
+
+    pub fn type_info(&self, ty: &pipeline::TypeNode) -> pipeline::types::TypeInfo {
+        pipeline::types::type_info_with(ty, &self.namespace.name, &self.config.custom_types)
     }
 
     pub fn converter_emitted(&self, canonical_name: &str) -> bool {

@@ -3,7 +3,6 @@
 use std::fmt::Write;
 
 use crate::pipeline::names::{escape, member_name};
-use crate::pipeline::types::type_info;
 use crate::pipeline::{Argument, Callable, DefaultValue, Literal, Type, TypeNode};
 
 use super::Context;
@@ -13,7 +12,7 @@ pub fn arg_list(callable: &Callable, ctx: &Context<'_>) -> String {
     let mut args = Vec::new();
     let trailing_defaults = trailing_default_count(&callable.arguments);
     for (index, arg) in callable.arguments.iter().enumerate() {
-        let info = type_info(&arg.ty, &ctx.namespace.name);
+        let info = ctx.type_info(&arg.ty);
         let has_default = index >= callable.arguments.len() - trailing_defaults;
         let mut item = format!("{} : {}", member_name(&arg.name), info.ty);
         if has_default {
@@ -98,7 +97,7 @@ fn type_default(crystal_ty: &str) -> String {
 
 /// Split a lowered argument into its Crystal expression for the FFI call.
 pub fn lower_argument(arg: &Argument, ctx: &Context<'_>) -> String {
-    let info = type_info(&arg.ty, &ctx.namespace.name);
+    let info = ctx.type_info(&arg.ty);
     let name = member_name(&arg.name);
     // Borrowed byte slices take the zero-copy `ForeignBytes` path.
     if is_borrowed_bytes(arg) {
@@ -140,7 +139,7 @@ pub fn emit_call(
 
     match throws {
         Some(error_ty) => {
-            let info = type_info(error_ty, &ctx.namespace.name);
+            let info = ctx.type_info(error_ty);
             writeln!(
                 out,
                 "{indent}result = Ffi.rust_call_with_error(->(buf : UniFFI::RustBuffer) {{ {}.lift_exception(buf) }}) do |status|",
@@ -269,7 +268,7 @@ pub fn emit_async_body(
     );
     match &callable.throws_type.ty {
         Some(error_ty) => {
-            let info = type_info(error_ty, &ctx.namespace.name);
+            let info = ctx.type_info(error_ty);
             writeln!(
                 out,
                 "{indent}  result = Ffi.rust_call_with_error(->(buf : UniFFI::RustBuffer) {{ {}.lift_exception(buf) }}) do |status|",
@@ -304,6 +303,7 @@ pub fn emit_async_function(
     let callable = &function.callable;
     let name = escape(&callable.name);
     let ret = return_type_name(ctx, callable);
+    crate::gen_crystal::records::emit_doc(out, "  ", &function.docstring);
     writeln!(
         out,
         "  def self.{name}{} : {ret}",
@@ -325,7 +325,7 @@ pub fn emit_return_lift(
 ) {
     match return_type {
         Some(ty) => {
-            let info = type_info(ty, &ctx.namespace.name);
+            let info = ctx.type_info(ty);
             writeln!(out, "{indent}{}", info.lift("result")).unwrap();
         }
         None => {
@@ -343,6 +343,7 @@ pub fn emit_free_function(
     let callable = &function.callable;
     let name = escape(&callable.name);
     let ret = return_type_name(ctx, callable);
+    crate::gen_crystal::records::emit_doc(out, "  ", &function.docstring);
     writeln!(
         out,
         "  def self.{name}{} : {ret}",
@@ -367,7 +368,7 @@ pub fn arg_suffix(callable: &Callable, ctx: &Context<'_>) -> String {
 
 pub fn return_type_name(ctx: &Context<'_>, callable: &Callable) -> String {
     match &callable.return_type.ty {
-        Some(ty) => type_info(ty, &ctx.namespace.name).ty,
+        Some(ty) => ctx.type_info(ty).ty,
         None => "Nil".to_string(),
     }
 }

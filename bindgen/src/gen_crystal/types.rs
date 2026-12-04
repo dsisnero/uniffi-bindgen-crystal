@@ -3,7 +3,6 @@
 use std::fmt::Write;
 
 use crate::pipeline::names::member_name;
-use crate::pipeline::types::type_info;
 use crate::pipeline::{Type, TypeDefinition, TypeNode};
 
 use super::Context;
@@ -25,8 +24,8 @@ pub fn emit_converter(out: &mut String, ctx: &Context<'_>, definition: &TypeDefi
         TypeDefinition::Record(_)
         | TypeDefinition::Enum(_)
         | TypeDefinition::Interface(_)
-        | TypeDefinition::CallbackInterface(_)
-        | TypeDefinition::Custom(_) => {}
+        | TypeDefinition::CallbackInterface(_) => {}
+        TypeDefinition::Custom(custom) => emit_custom(out, ctx, custom),
         // Defined by another namespace's generated file.
         TypeDefinition::External(_) => {}
     }
@@ -49,7 +48,7 @@ fn finish(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
 
 /// `lift`/`lower` for a value that crosses the FFI as a `RustBuffer`.
 fn buffer_lift_lower(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode) {
-    let info = type_info(self_ty, &ctx.namespace.name);
+    let info = ctx.type_info(self_ty);
     writeln!(
         out,
         "    def lift(buf : UniFFI::RustBuffer) : {}\n      Ffi.lift(buf) {{ |io| read(io) }}\n    end",
@@ -68,7 +67,7 @@ fn emit_builtin(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
     if !start(out, ctx, ty) {
         return;
     }
-    let info = type_info(ty, &ctx.namespace.name);
+    let info = ctx.type_info(ty);
     match &ty.ty {
         Type::Boolean => {
             writeln!(
@@ -225,8 +224,8 @@ fn emit_boxed(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner: &T
     if !start(out, ctx, self_ty) {
         return;
     }
-    let inner_info = type_info(inner, &ctx.namespace.name);
-    let info = type_info(self_ty, &ctx.namespace.name);
+    let inner_info = ctx.type_info(inner);
+    let info = ctx.type_info(self_ty);
     writeln!(
         out,
         "    def lift(buf : UniFFI::RustBuffer) : {}\n      {}.lift(buf)\n    end",
@@ -260,8 +259,8 @@ fn emit_optional(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner:
     if !start(out, ctx, self_ty) {
         return;
     }
-    let info = type_info(self_ty, &ctx.namespace.name);
-    let inner_info = type_info(inner, &ctx.namespace.name);
+    let info = ctx.type_info(self_ty);
+    let inner_info = ctx.type_info(inner);
     buffer_lift_lower(out, ctx, self_ty);
     writeln!(
         out,
@@ -284,8 +283,8 @@ fn emit_sequence(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner:
     if !start(out, ctx, self_ty) {
         return;
     }
-    let info = type_info(self_ty, &ctx.namespace.name);
-    let inner_info = type_info(inner, &ctx.namespace.name);
+    let info = ctx.type_info(self_ty);
+    let inner_info = ctx.type_info(inner);
     buffer_lift_lower(out, ctx, self_ty);
     writeln!(
         out,
@@ -308,8 +307,8 @@ fn emit_set(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner: &Typ
     if !start(out, ctx, self_ty) {
         return;
     }
-    let info = type_info(self_ty, &ctx.namespace.name);
-    let inner_info = type_info(inner, &ctx.namespace.name);
+    let info = ctx.type_info(self_ty);
+    let inner_info = ctx.type_info(inner);
     buffer_lift_lower(out, ctx, self_ty);
     writeln!(
         out,
@@ -338,9 +337,9 @@ fn emit_map(
     if !start(out, ctx, self_ty) {
         return;
     }
-    let info = type_info(self_ty, &ctx.namespace.name);
-    let key_info = type_info(key, &ctx.namespace.name);
-    let value_info = type_info(value, &ctx.namespace.name);
+    let info = ctx.type_info(self_ty);
+    let key_info = ctx.type_info(key);
+    let value_info = ctx.type_info(value);
     buffer_lift_lower(out, ctx, self_ty);
     writeln!(
         out,
@@ -359,6 +358,55 @@ fn emit_map(
     )
     .unwrap();
     finish(out, ctx, self_ty);
+}
+
+fn emit_custom(out: &mut String, ctx: &Context<'_>, custom: &crate::pipeline::CustomType) {
+    if !start(out, ctx, &custom.self_type) {
+        return;
+    }
+    let builtin = ctx.type_info(&custom.builtin);
+    let ty = ctx.type_info(&custom.self_type).ty;
+    let config = ctx.config.custom_types.get(&custom.name);
+    let into = config
+        .and_then(|config| config.into_custom.clone())
+        .unwrap_or_else(|| "{}".to_string());
+    let from = config
+        .and_then(|config| config.from_custom.clone())
+        .unwrap_or_else(|| "{}".to_string());
+    let into_expr = |expression: &str| into.replace("{}", expression);
+    let from_expr = |expression: &str| from.replace("{}", expression);
+
+    writeln!(
+        out,
+        "    def lift(raw : {}) : {ty}\n      value = {}.lift(raw)\n      {}\n    end",
+        builtin.ffi,
+        builtin.converter,
+        into_expr("value")
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "    def lower(value : {ty}) : {}\n      builtin = {}\n      {}.lower(builtin)\n    end",
+        builtin.ffi,
+        from_expr("value"),
+        builtin.converter
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "    def read(io : IO) : {ty}\n      value = {}.read(io)\n      {}\n    end",
+        builtin.converter,
+        into_expr("value")
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "    def write(io : IO, value : {ty}) : Nil\n      builtin = {}\n      {}.write(io, builtin)\n    end",
+        from_expr("value"),
+        builtin.converter
+    )
+    .unwrap();
+    finish(out, ctx, &custom.self_type);
 }
 
 /// Used by records to name a field consistently.

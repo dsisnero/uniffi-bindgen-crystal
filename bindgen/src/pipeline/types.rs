@@ -1,6 +1,26 @@
 //! Mapping general-IR types to Crystal type expressions and converters.
 
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
 use crate::pipeline::{Type, TypeNode};
+
+/// `[bindings.crystal.custom_types.<name>]` from `uniffi.toml`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CustomTypeConfig {
+    /// Crystal type users see. Defaults to the builtin type.
+    pub type_name: Option<String>,
+    /// Builtin -> custom expression; `{}` is replaced with the builtin value.
+    pub into_custom: Option<String>,
+    /// Custom -> builtin expression; `{}` is replaced with the custom value.
+    pub from_custom: Option<String>,
+    /// Extra `require` lines needed by the custom type.
+    pub imports: Vec<String>,
+}
+
+pub type CustomTypes = HashMap<String, CustomTypeConfig>;
 
 use super::ffi::ffi_type_name;
 use super::names::{module_name, type_name};
@@ -42,8 +62,13 @@ impl TypeInfo {
 
 /// Resolve a type node in the context of `current` namespace.
 pub fn type_info(ty: &TypeNode, current: &str) -> TypeInfo {
+    type_info_with(ty, current, &CustomTypes::new())
+}
+
+/// Resolve a type node, honouring custom-type configuration.
+pub fn type_info_with(ty: &TypeNode, current: &str, custom: &CustomTypes) -> TypeInfo {
     TypeInfo {
-        ty: crystal_type(&ty.ty, current),
+        ty: crystal_type_with(&ty.ty, current, custom),
         converter: converter_name(&ty.canonical_name, owning_namespace(&ty.ty), current),
         ffi: ffi_type_name(&ty.ffi_type, current),
         is_buffer: matches!(ty.ffi_type, crate::pipeline::FfiType::RustBuffer(_)),
@@ -72,6 +97,10 @@ pub fn owning_namespace(ty: &Type) -> Option<&str> {
 
 /// Crystal type expression for a type.
 pub fn crystal_type(ty: &Type, current: &str) -> String {
+    crystal_type_with(ty, current, &CustomTypes::new())
+}
+
+fn crystal_type_with(ty: &Type, current: &str, custom: &CustomTypes) -> String {
     match ty {
         Type::UInt8 => "UInt8".into(),
         Type::Int8 => "Int8".into(),
@@ -89,23 +118,23 @@ pub fn crystal_type(ty: &Type, current: &str) -> String {
         Type::Timestamp => "Time".into(),
         Type::Duration => "Time::Span".into(),
         Type::Optional { inner_type } => {
-            format!("{}?", crystal_type(inner_type, current))
+            format!("{}?", crystal_type_with(inner_type, current, custom))
         }
         Type::Sequence { inner_type } => {
-            format!("Array({})", crystal_type(inner_type, current))
+            format!("Array({})", crystal_type_with(inner_type, current, custom))
         }
         Type::Set { inner_type } => {
-            format!("Set({})", crystal_type(inner_type, current))
+            format!("Set({})", crystal_type_with(inner_type, current, custom))
         }
         Type::Map {
             key_type,
             value_type,
         } => format!(
             "Hash({}, {})",
-            crystal_type(key_type, current),
-            crystal_type(value_type, current)
+            crystal_type_with(key_type, current, custom),
+            crystal_type_with(value_type, current, custom)
         ),
-        Type::Box { inner_type } => crystal_type(inner_type, current),
+        Type::Box { inner_type } => crystal_type_with(inner_type, current, custom),
         Type::Record {
             namespace, name, ..
         }
@@ -117,10 +146,11 @@ pub fn crystal_type(ty: &Type, current: &str) -> String {
         }
         | Type::CallbackInterface {
             namespace, name, ..
-        }
-        | Type::Custom {
-            namespace, name, ..
         } => user_type_name(namespace, name, current),
+        Type::Custom { name, builtin, .. } => custom
+            .get(name)
+            .and_then(|config| config.type_name.clone())
+            .unwrap_or_else(|| crystal_type_with(builtin, current, custom)),
     }
 }
 

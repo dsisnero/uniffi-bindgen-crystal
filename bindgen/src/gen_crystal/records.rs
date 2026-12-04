@@ -3,7 +3,6 @@
 use std::fmt::Write;
 
 use crate::pipeline::names::{member_name, type_name, variant_name};
-use crate::pipeline::types::type_info;
 use crate::pipeline::{Enum, FieldsKind, Record, Variant};
 
 use super::functions::{default_expr, is_void};
@@ -48,7 +47,7 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
     writeln!(out, "  struct {name}").unwrap();
     for field in &record.fields {
         emit_doc(out, "    ", &field.docstring);
-        let info = type_info(&field.ty, &ctx.namespace.name);
+        let info = ctx.type_info(&field.ty);
         writeln!(
             out,
             "    property {} : {}",
@@ -65,7 +64,7 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
             .fields
             .iter()
             .map(|field| {
-                let info = type_info(&field.ty, &ctx.namespace.name);
+                let info = ctx.type_info(&field.ty);
                 match &field.default {
                     Some(default) => {
                         let arg = crate::pipeline::Argument {
@@ -83,11 +82,17 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
             })
             .collect();
         let trailing = defaults.iter().rev().take_while(|d| d.is_some()).count();
-        let start = defaults.len() - trailing;
+        let total_defaults = defaults.iter().filter(|d| d.is_some()).count();
+        let all_defaults_trailing = trailing == total_defaults;
         for (index, field) in record.fields.iter().enumerate() {
-            let info = type_info(&field.ty, &ctx.namespace.name);
+            let info = ctx.type_info(&field.ty);
             let mut param = format!("@{} : {}", member_name(&field.name), info.ty);
-            if index >= start {
+            let apply_default = if all_defaults_trailing {
+                index >= defaults.len() - trailing
+            } else {
+                true
+            };
+            if apply_default {
                 if let Some(default) = &defaults[index] {
                     param.push_str(" = ");
                     param.push_str(default);
@@ -95,7 +100,11 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
             }
             params.push(param);
         }
-        writeln!(out, "    def initialize({})", params.join(", ")).unwrap();
+        // Crystal requires defaulted positional parameters to be trailing. If a
+        // UDL default is followed by a required field, fall back to a
+        // named-only initializer, which allows defaults in any position.
+        let splat = if all_defaults_trailing { "" } else { "*, " };
+        writeln!(out, "    def initialize({splat}{})", params.join(", ")).unwrap();
         writeln!(out, "    end").unwrap();
     }
     emit_value_semantics(out, &record.fields, |field| member_name(&field.name));
@@ -139,7 +148,7 @@ fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
         return;
     }
     let name = type_name(&record.name);
-    let info = type_info(&record.self_type, &ctx.namespace.name);
+    let info = ctx.type_info(&record.self_type);
     writeln!(out, "  module FfiConverter{canonical}").unwrap();
     writeln!(out, "    extend self").unwrap();
     writeln!(
@@ -154,7 +163,7 @@ fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
     .unwrap();
     writeln!(out, "    def read(io : IO) : {name}").unwrap();
     for field in &record.fields {
-        let field_info = type_info(&field.ty, &ctx.namespace.name);
+        let field_info = ctx.type_info(&field.ty);
         writeln!(
             out,
             "      {} = {}",
@@ -173,7 +182,7 @@ fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
     writeln!(out, "    end").unwrap();
     writeln!(out, "    def write(io : IO, value : {name}) : Nil").unwrap();
     for field in &record.fields {
-        let field_info = type_info(&field.ty, &ctx.namespace.name);
+        let field_info = ctx.type_info(&field.ty);
         writeln!(
             out,
             "      {}",
@@ -252,7 +261,7 @@ fn emit_variant(
             } else {
                 name
             };
-            (storage, type_info(&field.ty, &ctx.namespace.name).ty)
+            (storage, ctx.type_info(&field.ty).ty)
         })
         .collect();
     for (field, ty) in &fields {
@@ -291,7 +300,7 @@ fn emit_variant(
             let name = member_name(&field.name);
             if matches!(name.as_str(), "message" | "cause" | "backtrace") {
                 let storage = storage_field_name(true, &name);
-                let ty = type_info(&field.ty, &ctx.namespace.name).ty;
+                let ty = ctx.type_info(&field.ty).ty;
                 writeln!(out).unwrap();
                 writeln!(out, "      def {name} : {ty}?").unwrap();
                 writeln!(out, "        @{storage}").unwrap();
@@ -386,7 +395,7 @@ fn emit_enum_converter(
             .iter()
             .enumerate()
             .map(|(i, field)| {
-                let info = type_info(&field.ty, &ctx.namespace.name);
+                let info = ctx.type_info(&field.ty);
                 let _ = field_name(i, &field.name, &variant.fields_kind);
                 info.read("io")
             })
@@ -423,7 +432,7 @@ fn emit_enum_converter(
         )
         .unwrap();
         for (i, field) in variant.fields.iter().enumerate() {
-            let info = type_info(&field.ty, &ctx.namespace.name);
+            let info = ctx.type_info(&field.ty);
             let name = field_name(i, &field.name, &variant.fields_kind);
             let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
                 storage_field_name(is_error, &name)

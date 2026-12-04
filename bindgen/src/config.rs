@@ -15,8 +15,8 @@ pub struct Config {
     pub cdylib_name: Option<String>,
     /// Skip emitting contract-version and checksum verification.
     pub omit_checksums: bool,
-    /// Rename generated types, keyed by namespace then original name.
-    pub rename: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    /// Crystal mappings for UniFFI custom types.
+    pub custom_types: crate::pipeline::types::CustomTypes,
 }
 
 impl Config {
@@ -42,10 +42,25 @@ impl Config {
             .unwrap_or_default()
     }
 
-    pub fn renamed(&self, namespace: &str, name: &str) -> Option<&str> {
-        self.rename
-            .get(namespace)
-            .and_then(|table| table.get(name))
-            .map(String::as_str)
+    /// Overlay the crate-level `uniffi.toml` config on top of this one.
+    pub fn for_namespace(&self, config_toml: Option<&str>) -> Config {
+        let mut merged = self.clone();
+        if let Some(text) = config_toml {
+            if let Ok(value) = toml::from_str::<toml::Value>(text) {
+                merged.overlay(Config::from_value(&value));
+            }
+        }
+        merged
+    }
+
+    fn overlay(&mut self, other: Config) {
+        if other.module_name.is_some() {
+            self.module_name = other.module_name;
+        }
+        if other.cdylib_name.is_some() {
+            self.cdylib_name = other.cdylib_name;
+        }
+        self.omit_checksums |= other.omit_checksums;
+        self.custom_types.extend(other.custom_types);
     }
 }

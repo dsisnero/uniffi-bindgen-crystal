@@ -1,0 +1,35 @@
+namespace udl_fixture {
+  u32 add(u32 a, u32 b);
+  string greet(string name);
+  Point shift(Point point, i32 dx, i32 dy);
+  Direction opposite(Direction direction);
+
+  [Throws=UdlError]
+  u32 divide(u32 dividend, u32 divisor);
+
+  string with_defaults(string prefix, optional u32 count = 2, optional string suffix = "!");
+
+  Defaults make_defaults(u32 count);
+};
+
+[Error]
+enum UdlError {
+  "DivideByZero",
+};
+
+dictionary Defaults {
+  string label = "default";
+  u32 count;
+};
+
+dictionary Point {
+  i32 x;
+  i32 y;
+};
+
+enum Direction {
+  "North",
+  "South",
+  "East",
+  "West",
+};

@@ -3,7 +3,6 @@
 use std::fmt::Write;
 
 use crate::pipeline::names::{member_name, type_name};
-use crate::pipeline::types::type_info;
 use crate::pipeline::{CallbackInterface, FfiDefinition, FfiType, VTable, VTableMethod};
 
 use super::functions::{arg_suffix, return_type_name};
@@ -178,7 +177,7 @@ fn emit_dispatch_method(out: &mut String, ctx: &Context<'_>, method: &VTableMeth
             let param = ffi_arg
                 .map(|a| ffi_param_name(&a.name))
                 .unwrap_or_else(|| member_name(&arg.name));
-            type_info(&arg.ty, &ctx.namespace.name).lift(&param)
+            ctx.type_info(&arg.ty).lift(&param)
         })
         .collect();
 
@@ -196,7 +195,7 @@ fn emit_dispatch_method(out: &mut String, ctx: &Context<'_>, method: &VTableMeth
 
     match &callable.return_type.ty {
         Some(return_ty) if out_param.is_some() => {
-            let info = type_info(return_ty, &ctx.namespace.name);
+            let info = ctx.type_info(return_ty);
             writeln!(out, "      uniffi_result = {call}").unwrap();
             writeln!(
                 out,
@@ -222,7 +221,7 @@ fn emit_dispatch_method(out: &mut String, ctx: &Context<'_>, method: &VTableMeth
     .unwrap();
 
     if let Some(error_ty) = &callable.throws_type.ty {
-        let error_info = type_info(error_ty, &ctx.namespace.name);
+        let error_info = ctx.type_info(error_ty);
         writeln!(out, "    rescue ex : {}", error_info.ty).unwrap();
         writeln!(out, "      {status_param}.value.code = UniFFI::CALL_ERROR").unwrap();
         writeln!(

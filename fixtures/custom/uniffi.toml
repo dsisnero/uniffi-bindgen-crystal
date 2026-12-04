@@ -1,0 +1,9 @@
+[bindings.crystal.custom_types.UserId]
+type_name = "UserId"
+into_custom = "UserId.new({})"
+from_custom = "{}.raw"
+
+[bindings.crystal.custom_types.Name]
+type_name = "Name"
+into_custom = "Name.new({})"
+from_custom = "{}.value"

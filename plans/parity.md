@@ -5,7 +5,7 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 
 ## Where we are
 
-**Focus:** trait interfaces (`[Trait, WithForeign]`) are green end to end.
+**Focus:** custom types and UDL-defined interfaces are green end to end.
 
 - Generator: `bindgen/` (Rust, `uniffi_bindgen` 0.33 + `general` pipeline).
 - Supported: free functions, primitive/`String`/`Bytes` arguments and returns,
@@ -25,17 +25,21 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Trait interfaces: Rust implementations exposed as `...Ref` classes that
   implement the generated module, Crystal implementations passed to Rust
   through the same vtable machinery as callbacks (both directions tested).
-- Not supported yet (generator bails): async callback/trait methods, custom
-  types.
+- Custom types: configured through `[bindings.crystal.custom_types]`
+  (`type_name`, `into_custom`, `from_custom`), including nested in records and
+  options; crate-level `uniffi.toml` is discovered through cargo metadata.
+- UDL mode: `.udl` interfaces load through the library metadata; UDL defaults
+  (including non-trailing ones via a named-only initializer) are applied.
+- Not supported yet (generator bails): async callback/trait methods, external
+  types from other namespaces (naming only).
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** custom types (`[Custom]`/`uniffi::custom_type`), then a broad
-interaction fixture modelled on `coverall`.
+**Next up:** a broad interaction fixture modelled on `coverall`, then async
+callback/trait methods and external types.
 
-Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (11),
-`spec/types_spec.cr` (12), `spec/callbacks_spec.cr` (8) and
-`spec/futures_spec.cr` (6) pass.
+Evidence: 58 specs across arithmetic (11), objects (11), types (12), callbacks
+(8), futures (6), custom (4) and UDL (6).
 
 ## Gates
 
@@ -46,7 +50,7 @@ Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (11),
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 48/48 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 58/58 green |
 
 ## Phase status
 
@@ -54,7 +58,7 @@ Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (11),
 | --- | --- | --- |
 | 1 | Scaffolding, IR pipeline, primitives, strings, bytes, errors | done |
 | 2 | C ABI + runtime hardening, contract/checksum checks | done (folded into 1) |
-| 3 | Records, enums, compounds, custom errors | done (types fixture) |
+| 3 | Records, enums, compounds, custom errors | done (types + custom fixtures) |
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
 | 6 | Async functions / Rust futures | done (free functions + methods) |
@@ -73,7 +77,8 @@ Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (11),
 - No Askama templates: rendering is procedural Rust. Rationale: the general IR
   types are foreign and would each need wrapper types for templates; procedural
   rendering keeps all naming/lifting logic unit-testable without a second layer.
-- `Config` currently supports `module_name`, `cdylib_name`, `omit_checksums`
-  and simple `rename`; upstream generators expose more knobs.
+- `Config` supports `module_name`, `cdylib_name`, `omit_checksums` and
+  `custom_types`; type/field renames are handled by the upstream IR
+  (`[bindings.crystal.rename.<namespace>]`).
 - Non-trailing UDL defaults are emitted as required parameters (Crystal
   argument ordering rule).

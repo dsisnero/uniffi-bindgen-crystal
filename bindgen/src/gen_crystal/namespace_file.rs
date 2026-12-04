@@ -77,13 +77,9 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
             TypeDefinition::CallbackInterface(callback) => {
                 super::callbacks::emit_callback_interface(&mut out, ctx, callback);
             }
-            TypeDefinition::Custom(custom) => {
-                anyhow::bail!(
-                    "custom types are not supported yet (namespace {}, type {})",
-                    ns.name,
-                    custom.name
-                )
-            }
+            // Converters are emitted with the other converters; custom types have
+            // no declaration of their own (the Crystal type comes from config).
+            TypeDefinition::Custom(_) => {}
             _ => {}
         }
     }
