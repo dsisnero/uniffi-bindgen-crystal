@@ -88,10 +88,39 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
         writeln!(out, "    def initialize({})", params.join(", ")).unwrap();
         writeln!(out, "    end").unwrap();
     }
+    emit_value_semantics(out, &record.fields, |field| member_name(&field.name));
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
 
     emit_record_converter(out, ctx, record);
+}
+
+fn emit_value_semantics(
+    out: &mut String,
+    fields: &[crate::pipeline::Field],
+    name_of: impl Fn(&crate::pipeline::Field) -> String,
+) {
+    let names: Vec<String> = fields.iter().map(&name_of).collect();
+    writeln!(out).unwrap();
+    let comparison = if names.is_empty() {
+        "true".to_string()
+    } else {
+        names
+            .iter()
+            .map(|name| format!("@{} == other.{}", name, name))
+            .collect::<Vec<_>>()
+            .join(" && ")
+    };
+    writeln!(out, "    def ==(other : self) : Bool").unwrap();
+    writeln!(out, "      {comparison}").unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out).unwrap();
+    writeln!(out, "    def hash(hasher)").unwrap();
+    for name in &names {
+        writeln!(out, "      hasher = @{name}.hash(hasher)").unwrap();
+    }
+    writeln!(out, "      hasher").unwrap();
+    writeln!(out, "    end").unwrap();
 }
 
 fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
@@ -242,6 +271,28 @@ fn emit_variant(
         writeln!(out, "        super({message:?})").unwrap();
     }
     writeln!(out, "      end").unwrap();
+
+    let field_names: Vec<String> = fields.iter().map(|(field, _)| field.clone()).collect();
+    let comparison = if field_names.is_empty() {
+        "true".to_string()
+    } else {
+        field_names
+            .iter()
+            .map(|field| format!("@{0} == other.{0}", field))
+            .collect::<Vec<_>>()
+            .join(" && ")
+    };
+    writeln!(out).unwrap();
+    writeln!(out, "      def ==(other : self) : Bool").unwrap();
+    writeln!(out, "        {comparison}").unwrap();
+    writeln!(out, "      end").unwrap();
+    writeln!(out).unwrap();
+    writeln!(out, "      def hash(hasher)").unwrap();
+    for field in &field_names {
+        writeln!(out, "        hasher = @{field}.hash(hasher)").unwrap();
+    }
+    writeln!(out, "        hasher").unwrap();
+    writeln!(out, "      end").unwrap();
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
 }
@@ -282,6 +333,23 @@ fn emit_enum_converter(
         "      discriminant = io.read_bytes(Int32, IO::ByteFormat::BigEndian)"
     )
     .unwrap();
+    if enumeration.is_flat && !is_error {
+        writeln!(
+            out,
+            "      {name}.from_value?(discriminant) || raise UniFFI::InternalError.new(\"invalid {name} discriminant: #{{discriminant}}\")"
+        )
+        .unwrap();
+        writeln!(out, "    end").unwrap();
+        writeln!(
+            out,
+            "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(value.value, IO::ByteFormat::BigEndian)\n    end"
+        )
+        .unwrap();
+        writeln!(out, "  end").unwrap();
+        writeln!(out).unwrap();
+        ctx.mark_converter(canonical);
+        return;
+    }
     writeln!(out, "      case discriminant").unwrap();
     for (index, variant) in enumeration.variants.iter().enumerate() {
         let vname = variant_name(&variant.name);
@@ -322,7 +390,7 @@ fn emit_enum_converter(
         writeln!(out, "      when {name}::{vname}").unwrap();
         writeln!(
             out,
-            "        io.write_bytes({}, Int32, IO::ByteFormat::BigEndian)",
+            "        io.write_bytes({}_i32, IO::ByteFormat::BigEndian)",
             index + 1
         )
         .unwrap();

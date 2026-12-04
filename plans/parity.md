@@ -5,13 +5,14 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 
 ## Where we are
 
-**Focus:** objects (`Arc<T>`) are green end to end on the `objects` fixture.
+**Focus:** compound types are verified end to end on the `types` fixture.
 
 - Generator: `bindgen/` (Rust, `uniffi_bindgen` 0.33 + `general` pipeline).
 - Supported: free functions, primitive/`String`/`Bytes` arguments and returns,
   `Timestamp`/`Duration`, `Option`/`Sequence`/`Map`/`Set`/`Box` converters,
   records, flat and data-carrying enums, error enums, contract version and
-  API checksum verification, panic → `UniFFI::InternalError`.
+  API checksum verification, panic → `UniFFI::InternalError`. Records and enum
+  variants have Crystal value semantics (`==`, `hash`).
 - Objects: constructors (primary + named), instance methods, `Arc<T>` arguments
   and returns, handle clone-per-call, `close`/`finalize` (GC) release,
   `Display`/`Debug`/`Eq`/`Hash` trait methods.
@@ -20,11 +21,11 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** verify the compound-type codegen (records/enums/options/maps/
-timestamps/durations) against a dedicated fixture, then callbacks and async.
+**Next up:** callback interfaces (Phase 5): handle map, vtable structs and
+error propagation from Crystal callbacks into Rust.
 
-Evidence: `spec/arithmetic_spec.cr` (11 examples) and `spec/objects_spec.cr`
-(10 examples, including a GC finalizer test) pass.
+Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (10,
+including a GC finalizer test) and `spec/types_spec.cr` (12) pass.
 
 ## Gates
 
@@ -35,7 +36,7 @@ Evidence: `spec/arithmetic_spec.cr` (11 examples) and `spec/objects_spec.cr`
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 21/21 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 33/33 green |
 
 ## Phase status
 
@@ -43,11 +44,11 @@ Evidence: `spec/arithmetic_spec.cr` (11 examples) and `spec/objects_spec.cr`
 | --- | --- | --- |
 | 1 | Scaffolding, IR pipeline, primitives, strings, bytes, errors | done |
 | 2 | C ABI + runtime hardening, contract/checksum checks | done (folded into 1) |
-| 3 | Records, enums, compounds, custom errors | done for records/enums/compounds (needs fixture specs) |
+| 3 | Records, enums, compounds, custom errors | done (types fixture) |
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | not started |
 | 6 | Async functions / Rust futures | not started |
-| 7 | Full fixture suite, packaging, CI matrix | partial (arithmetic, objects) |
+| 7 | Full fixture suite, packaging, CI matrix | partial (arithmetic, objects, types) |
 
 ## Inventory pointers
 

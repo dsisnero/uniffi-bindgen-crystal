@@ -320,7 +320,7 @@ fn emit_set(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner: &Typ
     .unwrap();
     writeln!(
         out,
-        "    def write(io : IO, value : {ty}) : Nil\n      io.write_bytes(value.size, Int32, IO::ByteFormat::BigEndian)\n      value.each {{ |item| {write} }}\n    end",
+        "    def write(io : IO, value : {ty}) : Nil\n      io.write_bytes(value.size.to_i32, IO::ByteFormat::BigEndian)\n      value.each {{ |item| {write} }}\n    end",
         ty = info.ty,
         write = inner_info.write("io", "item")
     )
@@ -352,7 +352,7 @@ fn emit_map(
     .unwrap();
     writeln!(
         out,
-        "    def write(io : IO, value : {ty}) : Nil\n      io.write_bytes(value.size, Int32, IO::ByteFormat::BigEndian)\n      value.each do |k, v|\n        {key_write}\n        {value_write}\n      end\n    end",
+        "    def write(io : IO, value : {ty}) : Nil\n      io.write_bytes(value.size.to_i32, IO::ByteFormat::BigEndian)\n      value.each do |k, v|\n        {key_write}\n        {value_write}\n      end\n    end",
         ty = info.ty,
         key_write = key_info.write("io", "k"),
         value_write = value_info.write("io", "v")

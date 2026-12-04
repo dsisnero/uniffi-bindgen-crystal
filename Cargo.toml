@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["bindgen", "fixtures/arithmetic", "fixtures/objects"]
+members = ["bindgen", "fixtures/arithmetic", "fixtures/objects", "fixtures/types"]
 
 [workspace.package]
 version = "0.1.0"
