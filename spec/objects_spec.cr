@@ -44,6 +44,12 @@ describe "objects fixture" do
     copy.close
   end
 
+  it "awaits async methods" do
+    counter = UniffiObjects::Counter.new(11_u64)
+    counter.async_value.should eq 11_u64
+    counter.close
+  end
+
   it "implements Display and Debug" do
     counter = UniffiObjects::Counter.new(7_u64)
     counter.to_s.should eq "Counter(counter, 7)"

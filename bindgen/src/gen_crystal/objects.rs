@@ -131,7 +131,11 @@ fn emit_method(out: &mut String, ctx: &Context<'_>, method: &Method) {
         return_type_name(ctx, callable)
     )
     .unwrap();
-    emit_call(out, ctx, callable, Some("clone_handle"), "      ");
+    if callable.is_async() {
+        super::functions::emit_async_body(out, ctx, callable, Some("clone_handle"), "      ");
+    } else {
+        emit_call(out, ctx, callable, Some("clone_handle"), "      ");
+    }
     emit_return_lift(out, ctx, &callable.return_type.ty, "      ");
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();

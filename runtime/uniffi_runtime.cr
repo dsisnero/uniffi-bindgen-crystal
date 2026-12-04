@@ -181,6 +181,77 @@ module UniFFI
   class CancelledError < Exception
   end
 
+  # Bridging Rust futures to Crystal fibers.
+  #
+  # Rust may invoke the poll continuation from any OS thread. Crystal fibers
+  # cannot be resumed from a foreign thread, so the continuation only performs a
+  # single `write(2)` to a pipe; a pump fiber wakes the waiting channel.
+  class AsyncRuntime
+    @write_fd : Int32
+    @mutex : Mutex
+    @waiters : Hash(UInt64, Channel(Int8))
+    @next : Atomic(UInt64)
+
+    @@instance : self?
+
+    def self.instance : self
+      @@instance ||= new
+    end
+
+    def initialize
+      @read, @write = IO.pipe(read_blocking: false, write_blocking: false)
+      @write_fd = @write.as(IO::FileDescriptor).fd
+      @mutex = Mutex.new
+      @waiters = {} of UInt64 => Channel(Int8)
+      @next = Atomic(UInt64).new(0_u64)
+      spawn { pump }
+    end
+
+    # Register a waiter; ids are even so the ready flag fits in the low bit.
+    def register : {UInt64, Channel(Int8)}
+      id = @next.add(2_u64) + 2_u64
+      channel = Channel(Int8).new(1)
+      @mutex.synchronize { @waiters[id] = channel }
+      {id, channel}
+    end
+
+    def unregister(id : UInt64) : Nil
+      @mutex.synchronize { @waiters.delete(id) }
+    end
+
+    # Called from the Rust executor thread: no allocation, no Crystal locks.
+    def self.notify(callback_data : UInt64, poll_result : Int8) : Nil
+      word = callback_data | (poll_result == RUST_FUTURE_POLL_READY ? 1_u64 : 0_u64)
+      instance.write_word(word)
+    end
+
+    def write_word(word : UInt64) : Nil
+      LibC.write(@write_fd, pointerof(word).as(Void*), 8)
+    end
+
+    private def pump
+      buffer = Bytes.new(8)
+      loop do
+        @read.read_fully(buffer)
+        word = IO::ByteFormat::SystemEndian.decode(UInt64, buffer)
+        id = word & ~1_u64
+        ready = (word & 1_u64) == 1_u64
+        channel = @mutex.synchronize { @waiters[id]? }
+        channel.send(ready ? RUST_FUTURE_POLL_READY : RUST_FUTURE_POLL_MAYBE_READY) if channel
+      end
+    rescue
+      # The runtime lives for the process lifetime; a read error means shutdown.
+    end
+  end
+
+  # Continuation passed to `ffi_<ns>_rust_future_poll_*`.
+  #
+  # It must stay capture-free: Crystal passes only the function pointer across
+  # the C ABI, so a closure environment would be lost.
+  RUST_FUTURE_CONTINUATION = ->(callback_data : UInt64, poll_result : Int8) {
+    AsyncRuntime.notify(callback_data, poll_result)
+  }
+
   # Lift the panic message Rust stored in an error buffer.
   #
   # The buffer itself is freed by the namespace-specific call helper, which

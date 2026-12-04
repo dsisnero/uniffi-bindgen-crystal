@@ -1,0 +1,15 @@
+[package]
+name = "uniffi-fixture-futures"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_futures"
+
+[dependencies]
+uniffi = { workspace = true }
+async-std = "1.13"
+thiserror = "2"

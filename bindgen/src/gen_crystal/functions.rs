@@ -127,43 +127,7 @@ pub fn emit_call(
     receiver: Option<&str>,
     indent: &str,
 ) {
-    let ffi_args = ctx
-        .ffi_function(&callable.ffi_func.0)
-        .map(|function| function.arguments.clone())
-        .unwrap_or_default();
-
-    let mut names = Vec::new();
-    if ffi_args.is_empty() {
-        for (index, arg) in callable.arguments.iter().enumerate() {
-            let local = format!("uniffi_arg_{index}");
-            writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
-            names.push(local);
-        }
-    } else {
-        let mut next_declared = 0;
-        for (index, ffi_arg) in ffi_args.iter().enumerate() {
-            let local = format!("uniffi_arg_{index}");
-            if ffi_arg.name == "uniffi_self" {
-                let receiver = receiver
-                    .unwrap_or_else(|| panic!("missing receiver for {}", callable.ffi_func.0));
-                writeln!(out, "{indent}{local} = {receiver}.value").unwrap();
-            } else {
-                let arg = callable
-                    .arguments
-                    .iter()
-                    .position(|arg| arg.name == ffi_arg.name || arg.orig_name == ffi_arg.name)
-                    .unwrap_or_else(|| {
-                        let position = next_declared;
-                        next_declared += 1;
-                        position
-                    });
-                next_declared = next_declared.max(arg + 1);
-                let arg = &callable.arguments[arg];
-                writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
-            }
-            names.push(local);
-        }
-    }
+    let mut names = lower_arguments(out, ctx, callable, receiver, indent);
     names.push("status".to_string());
 
     let call = format!(
@@ -192,6 +156,164 @@ pub fn emit_call(
             writeln!(out, "{indent}end").unwrap();
         }
     }
+}
+
+/// Lower the callable arguments into locals and return their names.
+///
+/// Locals are required: passing a struct-returning call directly as a `lib`
+/// argument crashes the Crystal 1.22 codegen.
+fn lower_arguments(
+    out: &mut String,
+    ctx: &Context<'_>,
+    callable: &Callable,
+    receiver: Option<&str>,
+    indent: &str,
+) -> Vec<String> {
+    let ffi_args = ctx
+        .ffi_function(&callable.ffi_func.0)
+        .map(|function| function.arguments.clone())
+        .unwrap_or_default();
+
+    let mut names = Vec::new();
+    if ffi_args.is_empty() {
+        for (index, arg) in callable.arguments.iter().enumerate() {
+            let local = format!("uniffi_arg_{index}");
+            writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
+            names.push(local);
+        }
+        return names;
+    }
+
+    let mut next_declared = 0;
+    for (index, ffi_arg) in ffi_args.iter().enumerate() {
+        let local = format!("uniffi_arg_{index}");
+        if ffi_arg.name == "uniffi_self" {
+            let receiver =
+                receiver.unwrap_or_else(|| panic!("missing receiver for {}", callable.ffi_func.0));
+            writeln!(out, "{indent}{local} = {receiver}.value").unwrap();
+        } else {
+            let arg = callable
+                .arguments
+                .iter()
+                .position(|arg| arg.name == ffi_arg.name || arg.orig_name == ffi_arg.name)
+                .unwrap_or_else(|| {
+                    let position = next_declared;
+                    next_declared += 1;
+                    position
+                });
+            next_declared = next_declared.max(arg + 1);
+            let arg = &callable.arguments[arg];
+            writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
+        }
+        names.push(local);
+    }
+    names
+}
+
+/// Render an async callable: start the Rust future, drive it from the current
+/// fiber, then lift the result. `ensure` frees the future on cancellation.
+pub fn emit_async_body(
+    out: &mut String,
+    ctx: &Context<'_>,
+    callable: &Callable,
+    receiver: Option<&str>,
+    indent: &str,
+) {
+    let async_data = callable
+        .async_data
+        .as_ref()
+        .expect("async body requires async data");
+    let args = lower_arguments(out, ctx, callable, receiver, indent);
+    let lib = ctx.lib_name();
+
+    writeln!(
+        out,
+        "{indent}future_handle = {lib}.{}({})",
+        callable.ffi_func.0,
+        args.join(", ")
+    )
+    .unwrap();
+    writeln!(out, "{indent}begin").unwrap();
+    writeln!(out, "{indent}  loop do").unwrap();
+    writeln!(
+        out,
+        "{indent}    uniffi_waiter, uniffi_channel = UniFFI::AsyncRuntime.instance.register"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "{indent}    {lib}.{}(future_handle, UniFFI::RUST_FUTURE_CONTINUATION, uniffi_waiter)",
+        async_data.ffi_rust_future_poll.0
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "{indent}    uniffi_poll_result = uniffi_channel.receive"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "{indent}    UniFFI::AsyncRuntime.instance.unregister(uniffi_waiter)"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "{indent}    break if uniffi_poll_result == UniFFI::RUST_FUTURE_POLL_READY"
+    )
+    .unwrap();
+    writeln!(out, "{indent}  end").unwrap();
+
+    let complete = format!(
+        "{lib}.{}(future_handle, status)",
+        async_data.ffi_rust_future_complete.0
+    );
+    match &callable.throws_type.ty {
+        Some(error_ty) => {
+            let info = type_info(error_ty, &ctx.namespace.name);
+            writeln!(
+                out,
+                "{indent}  result = Ffi.rust_call_with_error(->(buf : UniFFI::RustBuffer) {{ {}.lift_exception(buf) }}) do |status|",
+                info.converter
+            )
+            .unwrap();
+            writeln!(out, "{indent}    {complete}").unwrap();
+            writeln!(out, "{indent}  end").unwrap();
+        }
+        None => {
+            writeln!(out, "{indent}  result = Ffi.rust_call do |status|").unwrap();
+            writeln!(out, "{indent}    {complete}").unwrap();
+            writeln!(out, "{indent}  end").unwrap();
+        }
+    }
+    writeln!(out, "{indent}ensure").unwrap();
+    writeln!(
+        out,
+        "{indent}  {lib}.{}(future_handle)",
+        async_data.ffi_rust_future_free.0
+    )
+    .unwrap();
+    writeln!(out, "{indent}end").unwrap();
+}
+
+/// Render a free function that returns a Rust future.
+pub fn emit_async_function(
+    out: &mut String,
+    ctx: &Context<'_>,
+    function: &crate::pipeline::Function,
+) {
+    let callable = &function.callable;
+    let name = escape(&callable.name);
+    let ret = return_type_name(ctx, callable);
+    writeln!(
+        out,
+        "  def self.{name}{} : {ret}",
+        arg_suffix(callable, ctx)
+    )
+    .unwrap();
+    emit_async_body(out, ctx, callable, None, "    ");
+    emit_return_lift(out, ctx, &callable.return_type.ty, "    ");
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
 }
 
 /// Render the conversion of the FFI return value.

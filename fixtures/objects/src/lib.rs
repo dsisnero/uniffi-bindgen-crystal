@@ -76,6 +76,11 @@ impl Counter {
         let _ = name;
     }
 
+    /// Async method, to exercise the Rust future bridge on an object handle.
+    pub async fn async_value(&self) -> u64 {
+        self.value()
+    }
+
     /// Method that returns another object, to exercise handle lifting.
     pub fn clone_counter(&self) -> Arc<Self> {
         ALIVE.fetch_add(1, Ordering::SeqCst);

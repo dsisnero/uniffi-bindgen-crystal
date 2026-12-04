@@ -105,15 +105,39 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
     writeln!(out).unwrap();
     for function in &ns.functions {
         if function.callable.is_async() {
-            anyhow::bail!(
-                "async functions are not supported yet (namespace {}, function {})",
-                ns.name,
-                function.callable.name
-            );
+            if !matches!(
+                function.callable.kind,
+                crate::pipeline::CallableKind::Function
+            ) {
+                anyhow::bail!(
+                    "async methods are not supported yet (namespace {}, function {})",
+                    ns.name,
+                    function.callable.name
+                );
+            }
+            super::functions::emit_async_function(&mut out, ctx, function);
+        } else {
+            super::functions::emit_free_function(&mut out, ctx, function);
         }
-        super::functions::emit_free_function(&mut out, ctx, function);
     }
 
+    let has_async = ns
+        .functions
+        .iter()
+        .any(|function| function.callable.is_async())
+        || ns
+            .type_definitions
+            .iter()
+            .any(|definition| match definition {
+                TypeDefinition::Interface(interface) => interface
+                    .methods
+                    .iter()
+                    .any(|method| method.callable.is_async()),
+                _ => false,
+            });
+    if has_async {
+        writeln!(out, "UniFFI::AsyncRuntime.instance").unwrap();
+    }
     for definition in &ns.type_definitions {
         if let TypeDefinition::CallbackInterface(callback) = definition {
             let dispatch = format!(
