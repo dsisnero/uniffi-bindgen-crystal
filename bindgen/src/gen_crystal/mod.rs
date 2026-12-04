@@ -17,6 +17,7 @@ pub mod namespace_file;
 pub mod objects;
 pub mod records;
 pub mod runtime;
+pub mod traits;
 pub mod types;
 
 pub fn generate(

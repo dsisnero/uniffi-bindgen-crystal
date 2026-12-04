@@ -69,13 +69,10 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
             TypeDefinition::Enum(enumeration) => emit_enum(&mut out, ctx, enumeration),
             TypeDefinition::Interface(interface) => {
                 if matches!(interface.imp, crate::pipeline::ObjectImpl::Trait(_)) {
-                    anyhow::bail!(
-                        "trait interfaces are not supported yet (namespace {}, type {})",
-                        ns.name,
-                        interface.name
-                    );
+                    super::traits::emit_trait_interface(&mut out, ctx, interface);
+                } else {
+                    super::objects::emit_object(&mut out, ctx, interface);
                 }
-                super::objects::emit_object(&mut out, ctx, interface);
             }
             TypeDefinition::CallbackInterface(callback) => {
                 super::callbacks::emit_callback_interface(&mut out, ctx, callback);
@@ -139,12 +136,25 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
         writeln!(out, "UniFFI::AsyncRuntime.instance").unwrap();
     }
     for definition in &ns.type_definitions {
-        if let TypeDefinition::CallbackInterface(callback) = definition {
-            let dispatch = format!(
-                "{}Callback",
-                crate::pipeline::names::type_name(&callback.name)
-            );
-            writeln!(out, "{dispatch}.register").unwrap();
+        match definition {
+            TypeDefinition::CallbackInterface(callback) => {
+                let dispatch = format!(
+                    "{}Callback",
+                    crate::pipeline::names::type_name(&callback.name)
+                );
+                writeln!(out, "{dispatch}.register").unwrap();
+            }
+            TypeDefinition::Interface(interface)
+                if matches!(interface.imp, crate::pipeline::ObjectImpl::Trait(_))
+                    && interface.vtable.is_some() =>
+            {
+                let dispatch = format!(
+                    "{}Vtable",
+                    crate::pipeline::names::type_name(&interface.name)
+                );
+                writeln!(out, "{dispatch}.register").unwrap();
+            }
+            _ => {}
         }
     }
     writeln!(out, "end").unwrap();

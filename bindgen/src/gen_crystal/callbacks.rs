@@ -15,15 +15,32 @@ pub fn emit_callback_interface(out: &mut String, ctx: &Context<'_>, callback: &C
     let dispatch = format!("{name}Callback");
     let canonical = &callback.self_type.canonical_name;
 
-    emit_doc(out, "  ", &callback.docstring);
-    writeln!(
+    emit_interface_module(
         out,
-        "  # Implement this module (and `include` it) to provide the Rust-side"
-    )
-    .unwrap();
-    writeln!(out, "  # implementation of `{}`.", callback.name).unwrap();
+        ctx,
+        &name,
+        &callback.docstring,
+        "Implement this module (and `include` it) to provide the Rust-side",
+        &callback.methods,
+    );
+    emit_dispatch_module(out, ctx, &callback.vtable, &name, &dispatch);
+    emit_converter(out, ctx, &name, &dispatch, canonical, true);
+}
+
+/// Emit the `module` users include to implement a foreign interface.
+pub fn emit_interface_module(
+    out: &mut String,
+    ctx: &Context<'_>,
+    name: &str,
+    docstring: &Option<String>,
+    comment: &str,
+    methods: &[crate::pipeline::Method],
+) {
+    emit_doc(out, "  ", docstring);
+    writeln!(out, "  # {comment}").unwrap();
+    writeln!(out, "  # implementation of `{name}`.").unwrap();
     writeln!(out, "  module {name}").unwrap();
-    for method in &callback.methods {
+    for method in methods {
         emit_doc(out, "    ", &method.docstring);
         writeln!(
             out,
@@ -36,9 +53,6 @@ pub fn emit_callback_interface(out: &mut String, ctx: &Context<'_>, callback: &C
     }
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
-
-    emit_dispatch_module(out, ctx, callback, &name, &dispatch);
-    emit_converter(out, ctx, callback, &name, &dispatch, canonical);
 }
 
 fn vtable_struct_name(ctx: &Context<'_>, vtable: &VTable) -> String {
@@ -65,14 +79,13 @@ fn ffi_function_type<'a>(
         .expect("vtable function type is defined")
 }
 
-fn emit_dispatch_module(
+pub fn emit_dispatch_module(
     out: &mut String,
     ctx: &Context<'_>,
-    callback: &CallbackInterface,
+    vtable: &VTable,
     name: &str,
     dispatch: &str,
 ) {
-    let vtable = &callback.vtable;
     let vtable_type = vtable_struct_name(ctx, vtable);
     let lib = ctx.lib_name();
 
@@ -136,19 +149,13 @@ fn emit_dispatch_module(
     writeln!(out).unwrap();
 
     for (index, method) in vtable.methods.iter().enumerate() {
-        emit_dispatch_method(out, ctx, callback, method, index);
+        emit_dispatch_method(out, ctx, method, index);
     }
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
 }
 
-fn emit_dispatch_method(
-    out: &mut String,
-    ctx: &Context<'_>,
-    callback: &CallbackInterface,
-    method: &VTableMethod,
-    index: usize,
-) {
+fn emit_dispatch_method(out: &mut String, ctx: &Context<'_>, method: &VTableMethod, index: usize) {
     let ffi = ffi_function_type(ctx, method);
     let callable = &method.callable;
 
@@ -243,16 +250,15 @@ fn emit_dispatch_method(
     .unwrap();
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
-    let _ = callback;
 }
 
-fn emit_converter(
+pub fn emit_converter(
     out: &mut String,
     ctx: &Context<'_>,
-    callback: &CallbackInterface,
     name: &str,
     dispatch: &str,
     canonical: &str,
+    can_lift: bool,
 ) {
     if ctx.converter_emitted(canonical) {
         return;
@@ -275,16 +281,18 @@ fn emit_converter(
     )
     .unwrap();
     writeln!(out, "    # sends one back.").unwrap();
-    writeln!(
-        out,
-        "    def lift(handle : UInt64) : {name}\n      raise UniFFI::InternalError.new(\"cannot lift foreign callback interface {name}\")\n    end"
-    )
-    .unwrap();
-    writeln!(
-        out,
-        "    def read(io : IO) : {name}\n      raise UniFFI::InternalError.new(\"cannot deserialize foreign callback interface {name}\")\n    end"
-    )
-    .unwrap();
+    if can_lift {
+        writeln!(
+            out,
+            "    def lift(handle : UInt64) : {name}\n      raise UniFFI::InternalError.new(\"cannot lift foreign callback interface {name}\")\n    end"
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "    def read(io : IO) : {name}\n      raise UniFFI::InternalError.new(\"cannot deserialize foreign callback interface {name}\")\n    end"
+        )
+        .unwrap();
+    }
     writeln!(
         out,
         "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), UInt64, IO::ByteFormat::BigEndian)\n    end"
@@ -292,7 +300,6 @@ fn emit_converter(
     .unwrap();
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
-    let _ = callback;
     ctx.mark_converter(canonical);
 }
 

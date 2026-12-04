@@ -29,7 +29,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Constructors / methods | handle arg first, clone per call | same | done | objects |
 | Display/Debug/Eq/Hash traits | `uniffi_trait_methods` | `general/uniffi_traits.rs` | Display/Debug done | objects |
 | Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | done | callbacks |
-| Foreign traits | `with_foreign` interfaces | same | todo | – |
+| Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
 | Custom types | builtin + into/from custom | `general/records.rs` | todo | – |
 | External types | converter from another namespace | `general/type_definitions_from_api.rs` | partial (naming) | none yet |

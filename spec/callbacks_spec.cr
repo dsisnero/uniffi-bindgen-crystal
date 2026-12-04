@@ -32,6 +32,14 @@ class ExplodingAnswerer
   end
 end
 
+class CrystalSim
+  include UniffiCallbacks::SimCard
+
+  def name : String
+    "crystal!"
+  end
+end
+
 describe "callback interfaces fixture" do
   it "calls a Crystal implementation from Rust" do
     UniffiCallbacks.call_answer(SpecAnswerer.new).should eq "crystal!"
@@ -59,5 +67,23 @@ describe "callback interfaces fixture" do
     UniffiCallbacks::AnswererCallback::HANDLES.size.should eq 0
     UniffiCallbacks.call_answer(SpecAnswerer.new)
     UniffiCallbacks::AnswererCallback::HANDLES.size.should eq 0
+  end
+end
+
+describe "trait interfaces fixture" do
+  it "calls Rust implementations of a foreign-implementable trait" do
+    sim = UniffiCallbacks.get_sim_card
+    sim.name.should eq "rusty!"
+    sim.close
+  end
+
+  it "passes Crystal implementations to Rust" do
+    UniffiCallbacks.call_sim_card(CrystalSim.new).should eq "crystal!"
+  end
+
+  it "releases trait handles when Rust drops them" do
+    before = UniffiCallbacks::SimCardVtable::HANDLES.size
+    UniffiCallbacks.call_sim_card(CrystalSim.new)
+    UniffiCallbacks::SimCardVtable::HANDLES.size.should eq before
   end
 end
