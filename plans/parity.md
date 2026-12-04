@@ -37,17 +37,18 @@ Live status for the Crystal bindings generator. Upstream source of truth:
   fallible constructors, trait objects in both directions.
 - External types: converters and declarations are qualified with the owning
   namespace's module, and generated files `require` the files they reference.
-- Not supported yet (generator bails, with an explicit error): async callback
-  interface and async trait interface methods (needs Rust's `ForeignFuture`
-  contract).
+- Async foreign calls: `#[uniffi::export(with_foreign)]` trait methods with
+  `async_trait`, completing Rust's `ForeignFuture` via a registry-rooted
+  `Void*` completer (see `plans/inventory/codegen.md`).
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** async callback/trait methods (the only remaining `bail!` path),
-then packaging and CI matrix work.
+**Next up:** a cancellation test for foreign futures, then packaging (runtime
+shard extraction) and CI matrix work.
 
-Evidence: 76 specs across arithmetic (11), objects (11), types (12), callbacks
-(8), futures (6), custom (4), UDL (6), coverall (16) and external types (2).
+Evidence: 83 specs across arithmetic (11), objects (11), types (12), callbacks
+(8), futures (6), custom (4), UDL (6), coverall (16), external types (2) and
+async foreign calls (7).
 
 ## Gates
 
@@ -58,7 +59,7 @@ Evidence: 76 specs across arithmetic (11), objects (11), types (12), callbacks
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 76/76 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 83/83 green |
 
 ## Phase status
 
@@ -69,8 +70,8 @@ Evidence: 76 specs across arithmetic (11), objects (11), types (12), callbacks
 | 3 | Records, enums, compounds, custom errors | done (types + custom fixtures) |
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
-| 6 | Async functions / Rust futures | done (free functions + methods) |
-| 7 | Full fixture suite, packaging, CI matrix | partial (8 fixtures incl. coverall and external types) |
+| 6 | Async functions / Rust futures | done (free fns, methods, foreign futures) |
+| 7 | Full fixture suite, packaging, CI matrix | partial (9 fixtures incl. coverall, external types, async callbacks) |
 
 ## Inventory pointers
 

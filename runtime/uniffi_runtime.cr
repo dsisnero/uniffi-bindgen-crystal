@@ -244,6 +244,52 @@ module UniFFI
     end
   end
 
+  # Tracks foreign futures that Rust is awaiting.
+  #
+  # Rust receives a dropped-callback struct with one of these handles. If it
+  # drops the future before completion, the callback marks it cancelled so the
+  # Crystal fiber skips the completion callback.
+  class ForeignFutures
+    # Completer pointer + opaque callback data handed to us by Rust.
+    #
+    # The state is rooted here until the Crystal fiber completes or Rust drops
+    # the future (the dropped callback), whichever happens first.
+    record State, completer : Void*, callback_data : UInt64
+
+    @@instance : self?
+
+    def self.instance : self
+      @@instance ||= new
+    end
+
+    def initialize
+      @mutex = Mutex.new
+      @states = {} of UInt64 => State
+      @next = Atomic(UInt64).new(0_u64)
+    end
+
+    def register(completer : Void*, callback_data : UInt64) : UInt64
+      handle = @next.add(2_u64) + 2_u64
+      @mutex.synchronize { @states[handle] = State.new(completer, callback_data) }
+      handle
+    end
+
+    # Called by Rust when it drops the future before completion.
+    def cancel(handle : UInt64) : Nil
+      @mutex.synchronize { @states.delete(handle) }
+    end
+
+    # Remove and return the state from the completing fiber; nil when Rust
+    # already cancelled, in which case the result must be discarded.
+    def take(handle : UInt64) : State?
+      @mutex.synchronize { @states.delete(handle) }
+    end
+  end
+
+  FOREIGN_FUTURE_DROPPED_CALLBACK = ->(handle : UInt64) {
+    ForeignFutures.instance.cancel(handle)
+  }
+
   # Continuation passed to `ffi_<ns>_rust_future_poll_*`.
   #
   # It must stay capture-free: Crystal passes only the function pointer across

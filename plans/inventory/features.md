@@ -32,7 +32,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | done | callbacks |
 | Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
-| Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | bail with error | – |
+| Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | done | async-callbacks |
 | Custom types | builtin + into/from custom | `general/records.rs` | done | custom |
 | External types | converter from another namespace | `general/type_definitions_from_api.rs` | done | ext-two |
 | Docstrings | rendered as Crystal comments | `general/nodes.rs` | done for types | – |
@@ -52,6 +52,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | custom | `fixtures/custom` | custom newtypes + `[bindings.crystal.custom_types]` | green |
 | udl | `fixtures/udl` | `.udl` mode, defaults, UDL errors/enums/records | green |
 | ext-two | `fixtures/ext-two` | types defined in `ext-one` used across namespaces | green |
+| async-callbacks | `fixtures/async-callbacks` | async foreign trait methods, errors, Rust impls | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

@@ -12,7 +12,8 @@ Generate idiomatic Crystal bindings for Rust libraries that expose a
 ## Status
 
 Supported: primitives, strings, bytes, records, enums, errors (rich and flat),
-objects (`Arc<T>`), callback interfaces, trait interfaces, async functions,
+objects (`Arc<T>`), callback interfaces, trait interfaces, async functions and
+async foreign calls,
 custom types, UDL and proc-macro interfaces, defaults and contract/checksum
 verification. The upstream `coverall` fixture runs end to end.
 See `plans/parity.md` for the live status and `plans/inventory/` for details.

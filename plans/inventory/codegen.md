@@ -69,18 +69,34 @@ matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
 - `Time::Span` uses `total_nanoseconds` to avoid float precision loss when
   serializing.
 
-## Async foreign futures (unimplemented)
+## Async foreign futures
 
 Async callback/trait methods use Rust's `ForeignFuture` contract: the vtable
 method receives `uniffi_future_callback`, `uniffi_callback_data` and a
 `*mut ForeignFutureDroppedCallbackStruct` out-parameter, and the foreign side
-must complete later with a `ForeignFutureResult<T>` struct.
+completes later with a `ForeignFutureResult<T>` struct.
 
-Attempts to implement this hit Crystal 1.22 codegen/ABI limits: a proc literal
-that needs to carry the completer (a C function pointer parameter) into a fiber
-either (a) becomes a closure whose environment is never passed by Rust, or
-(b) triggers `Module validation failed: Call parameter type does not match
-function signature` when the completer is forwarded to another method. Until a
-capture-free encoding is found, generation fails with an explicit
-`async callback interface methods ... not supported yet` error instead of
-emitting broken code.
+Crystal 1.22 cannot move the completer around as a `Proc`: a proc that needs to
+carry it into a fiber becomes a closure whose environment Rust never passes, and
+forwarding a C function-pointer parameter to another method can fail LLVM
+verification (`Call parameter type does not match function signature!`).
+
+The generator sidesteps Crystal's Proc packing entirely:
+
+1. `pipeline::ffi::ffi_type_name` lowers `FfiType::Function` names starting with
+   `ForeignFutureComplete` to `Void*`. Logically identical ABI, but no Crystal
+   Proc value crosses a boundary.
+2. The vtable proc forwards the `Void*` to a normal module method, which
+   registers `{completer, callback_data}` in `UniFFI::ForeignFutures` and spawns
+   a fiber (ordinary method bodies may use closures/spawn freely).
+3. The fiber reconstructs the callback locally with
+   `Proc(UInt64, Result, Nil).new(state.completer, Pointer(Void).null)` — this
+   emits a direct C-ABI call — and invokes it only if the registry still holds
+   the state.
+4. `ForeignFutureDroppedCallback` calls `ForeignFutures#cancel(handle)`, which
+   unroots the state; the fiber's `take` then returns nil and the result is
+   discarded.
+
+The same `Void*` trick is safe for any callback that Rust provides and the
+foreign side stores for later, provided the type is only ever called through
+`Proc.new(ptr, nil)`.

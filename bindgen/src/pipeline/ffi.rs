@@ -26,6 +26,10 @@ pub fn ffi_type_name(ty: &FfiType, namespace: &str) -> String {
             format!("Pointer({})", ffi_type_name(inner, namespace))
         }
         FfiType::Struct(name) => format!("Lib{}::{}", module_name(namespace), name.0),
+        // Foreign-future completers are Rust function pointers that Crystal must
+        // only carry around. Keeping them as `Void*` avoids Crystal's Proc
+        // packing (a `{fn_ptr, closure}` pair) across fiber/closure boundaries.
+        FfiType::Function(name) if name.0.starts_with("ForeignFutureComplete") => "Void*".into(),
         FfiType::Function(name) => format!("Lib{}::{}", module_name(namespace), name.0),
     }
 }

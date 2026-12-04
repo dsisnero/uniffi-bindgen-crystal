@@ -62,6 +62,11 @@ Guidance for agents working in this repository.
 - `UniFFI::Foo` only works for constants/types; call methods as `UniFFI.foo`.
 - Crystal requires defaulted parameters to be last, unlike UDL. Non-trailing
   UDL defaults are generated as required parameters.
+- Function pointers Rust hands us and we must store (foreign-future
+  completers) are declared as `Void*` and reconstructed inside the fiber with
+  `Proc(...).new(ptr, Pointer(Void).null)`. Passing them as `Proc` values
+  across a spawn/closure or method boundary hits Crystal 1.22 LLVM
+  verification errors.
 
 ## Gates
 

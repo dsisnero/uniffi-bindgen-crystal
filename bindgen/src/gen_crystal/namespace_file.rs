@@ -88,34 +88,12 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
             TypeDefinition::Enum(enumeration) => emit_enum(&mut out, ctx, enumeration),
             TypeDefinition::Interface(interface) => {
                 if matches!(interface.imp, crate::pipeline::ObjectImpl::Trait(_)) {
-                    if interface
-                        .methods
-                        .iter()
-                        .any(|method| method.callable.is_async())
-                    {
-                        anyhow::bail!(
-                            "async trait interface methods are not supported yet (namespace {}, type {})",
-                            ns.name,
-                            interface.name
-                        );
-                    }
                     super::traits::emit_trait_interface(&mut out, ctx, interface);
                 } else {
                     super::objects::emit_object(&mut out, ctx, interface);
                 }
             }
             TypeDefinition::CallbackInterface(callback) => {
-                if callback
-                    .methods
-                    .iter()
-                    .any(|method| method.callable.is_async())
-                {
-                    anyhow::bail!(
-                        "async callback interface methods are not supported yet (namespace {}, type {})",
-                        ns.name,
-                        callback.name
-                    );
-                }
                 super::callbacks::emit_callback_interface(&mut out, ctx, callback);
             }
             // Converters are emitted with the other converters; custom types have
@@ -171,6 +149,7 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
             });
     if has_async {
         writeln!(out, "UniFFI::AsyncRuntime.instance").unwrap();
+        writeln!(out, "UniFFI::ForeignFutures.instance").unwrap();
     }
     for definition in &ns.type_definitions {
         match definition {

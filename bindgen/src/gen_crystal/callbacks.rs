@@ -155,6 +155,11 @@ pub fn emit_dispatch_module(
 }
 
 fn emit_dispatch_method(out: &mut String, ctx: &Context<'_>, method: &VTableMethod, index: usize) {
+    if method.callable.is_async() {
+        emit_async_dispatch_method(out, ctx, method, index);
+        return;
+    }
+
     let ffi = ffi_function_type(ctx, method);
     let callable = &method.callable;
 
@@ -247,6 +252,140 @@ fn emit_dispatch_method(out: &mut String, ctx: &Context<'_>, method: &VTableMeth
         "      {status_param}.value.error_buf = Ffi.rustbuffer_from_bytes((ex.message || ex.class.name).to_slice)"
     )
     .unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out).unwrap();
+}
+
+/// Async vtable method.
+///
+/// The proc Rust calls is minimal and forwards a `Void*` function pointer to
+/// this regular method, which may freely spawn a fiber. The completer is
+/// reconstructed with `Proc.new(ptr, nil)` inside the fiber so it is invoked
+/// with the plain C ABI rather than Crystal's `{fn_ptr, closure}` convention.
+fn emit_async_dispatch_method(
+    out: &mut String,
+    ctx: &Context<'_>,
+    method: &VTableMethod,
+    index: usize,
+) {
+    let ffi = ffi_function_type(ctx, method);
+    let callable = &method.callable;
+    let async_data = callable.async_data.as_ref().expect("async method");
+    let result_struct = format!(
+        "{}::{}",
+        ctx.lib_name(),
+        async_data.ffi_foreign_future_result.0
+    );
+    let params = proc_params(ffi, ctx);
+    writeln!(out, "    def dispatch_{index}({params}) : Nil").unwrap();
+
+    let handle_param = ffi
+        .arguments
+        .first()
+        .map(|arg| ffi_param_name(&arg.name))
+        .unwrap_or_else(|| "uniffi_handle".to_string());
+    writeln!(out, "      object = HANDLES.get({handle_param})").unwrap();
+    writeln!(
+        out,
+        "      future_handle = UniFFI::ForeignFutures.instance.register(uniffi_future_callback, uniffi_callback_data)"
+    )
+    .unwrap();
+    writeln!(out, "      uniffi_out_return.value.handle = future_handle").unwrap();
+    writeln!(
+        out,
+        "      uniffi_out_return.value.free = UniFFI::FOREIGN_FUTURE_DROPPED_CALLBACK"
+    )
+    .unwrap();
+    writeln!(out, "      spawn do").unwrap();
+    writeln!(out, "        uniffi_result = uninitialized {result_struct}").unwrap();
+    writeln!(
+        out,
+        "        uniffi_result.call_status.code = UniFFI::CALL_SUCCESS"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "        uniffi_result.call_status.error_buf = UniFFI::RustBuffer.new"
+    )
+    .unwrap();
+    writeln!(out, "        begin").unwrap();
+
+    let lifted: Vec<String> = callable
+        .arguments
+        .iter()
+        .enumerate()
+        .map(|(arg_index, arg)| {
+            let ffi_arg = ffi.arguments.get(arg_index + 1);
+            let param = ffi_arg
+                .map(|a| ffi_param_name(&a.name))
+                .unwrap_or_else(|| member_name(&arg.name));
+            ctx.type_info(&arg.ty).lift(&param)
+        })
+        .collect();
+    let call = format!(
+        "object.{}({})",
+        member_name(&callable.name),
+        lifted.join(", ")
+    );
+    match &callable.return_type.ty {
+        Some(return_ty) => {
+            let info = ctx.type_info(return_ty);
+            writeln!(out, "          uniffi_value = {call}").unwrap();
+            writeln!(
+                out,
+                "          uniffi_result.return_value = {}",
+                info.lower("uniffi_value")
+            )
+            .unwrap();
+        }
+        None => {
+            writeln!(out, "          {call}").unwrap();
+        }
+    }
+    if let Some(error_ty) = &callable.throws_type.ty {
+        let error_info = ctx.type_info(error_ty);
+        writeln!(out, "        rescue ex : {}", error_info.ty).unwrap();
+        writeln!(
+            out,
+            "          uniffi_result.call_status.code = UniFFI::CALL_ERROR"
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "          uniffi_result.call_status.error_buf = {}",
+            error_info.lower("ex")
+        )
+        .unwrap();
+    }
+    writeln!(out, "        rescue ex").unwrap();
+    writeln!(
+        out,
+        "          uniffi_result.call_status.code = UniFFI::CALL_UNEXPECTED_ERROR"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "          uniffi_result.call_status.error_buf = Ffi.rustbuffer_from_bytes((ex.message || ex.class.name).to_slice)"
+    )
+    .unwrap();
+    writeln!(out, "        end").unwrap();
+    writeln!(
+        out,
+        "        if state = UniFFI::ForeignFutures.instance.take(future_handle)"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "          uniffi_completer = Proc(UInt64, {result_struct}, Nil).new(state.completer, Pointer(Void).null)"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "          uniffi_completer.call(state.callback_data, uniffi_result)"
+    )
+    .unwrap();
+    writeln!(out, "        end").unwrap();
+    writeln!(out, "      end").unwrap();
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
 }

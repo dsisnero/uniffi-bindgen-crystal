@@ -1,0 +1,15 @@
+[package]
+name = "uniffi-fixture-async-callbacks"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_async_callbacks"
+
+[dependencies]
+uniffi = { workspace = true }
+thiserror = "2"
+async-trait = "0.1"

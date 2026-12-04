@@ -1097,6 +1097,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-async-callbacks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-callbacks"
 version = "0.1.0"
 dependencies = [
