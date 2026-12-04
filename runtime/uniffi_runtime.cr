@@ -1,0 +1,148 @@
+# Shared UniFFI runtime for Crystal bindings.
+#
+# This file is emitted verbatim by `uniffi-bindgen-crystal` and is also shipped
+# by the `uniffi-bindgen-crystal` shard. It contains only namespace-independent
+# pieces: the C ABI structs, call-status constants and the error types raised
+# when the Rust side reports a failure.
+#
+# Namespace-specific pieces (RustBuffer allocation, primitive and compound
+# converters, call helpers) are generated into `<namespace>.cr`, because the
+# `ffi_<namespace>_*` RustBuffer functions are per crate.
+
+module UniFFI
+  VERSION = "0.1.0"
+
+  # `RustCallStatus.code` values.
+  CALL_SUCCESS = 0_i8
+  CALL_ERROR = 1_i8
+  CALL_UNEXPECTED_ERROR = 2_i8
+
+  # `RustFuture` poll results.
+  RUST_FUTURE_POLL_READY = 0_i8
+  RUST_FUTURE_POLL_MAYBE_READY = 1_i8
+
+  # A buffer allocated by Rust. The holder owns it and must eventually pass it
+  # back to one of the `ffi_<namespace>_rustbuffer_*` functions.
+  @[Extern]
+  struct RustBuffer
+    property capacity : UInt64
+    property len : UInt64
+    property data : Pointer(UInt8)
+
+    def initialize(@capacity : UInt64 = 0_u64, @len : UInt64 = 0_u64, @data : Pointer(UInt8) = Pointer(UInt8).null)
+    end
+
+    def self.none : self
+      new
+    end
+
+    def empty? : Bool
+      @len == 0
+    end
+
+    def size : Int32
+      @len.to_i32
+    end
+
+    def to_slice : Bytes
+      Slice.new(@data, size)
+    end
+  end
+
+  # Borrowed bytes owned by the foreign caller. Only valid for the duration of
+  # the call it was passed to.
+  @[Extern]
+  struct ForeignBytes
+    property len : Int32
+    property data : Pointer(UInt8)
+
+    def initialize(@len : Int32 = 0, @data : Pointer(UInt8) = Pointer(UInt8).null)
+    end
+
+    def self.new(bytes : Bytes) : self
+      new(bytes.size, bytes.to_unsafe)
+    end
+  end
+
+  # Out-parameter used by every UniFFI scaffolding function.
+  @[Extern]
+  struct RustCallStatus
+    property code : Int8
+    property error_buf : RustBuffer
+
+    def initialize(@code : Int8 = 0_i8, @error_buf : RustBuffer = RustBuffer.new)
+    end
+  end
+
+  # Rust panicked. `message` is the panic payload when Rust could serialize it.
+  class InternalError < Exception
+  end
+
+  # The compiled library does not match the bindings that were generated
+  # (contract version or a function checksum differs).
+  class ContractMismatchError < Exception
+  end
+
+  # A checksum recorded in the bindings does not match the compiled library.
+  class ChecksumMismatchError < ContractMismatchError
+  end
+
+  # The Rust side returned a call status code that this runtime does not know.
+  class UnexpectedCallStatusError < Exception
+    getter code : Int8
+
+    def initialize(@code : Int8)
+      super("unexpected RustCallStatus code: #{@code}")
+    end
+  end
+
+  # An expected error was returned but the caller did not provide a converter.
+  class UnexpectedErrorBuffer < Exception
+  end
+
+  # The object handle has already been closed.
+  class ObjectClosedError < Exception
+    def initialize(message = "the Rust object has already been closed")
+      super(message)
+    end
+  end
+
+  # Used by async bindings when a Rust future is cancelled.
+  class CancelledError < Exception
+  end
+
+  # Lift the panic message Rust stored in an error buffer.
+  #
+  # The buffer itself is freed by the namespace-specific call helper, which
+  # owns the `ffi_<namespace>_rustbuffer_free` function.
+  def self.panic_message(buf : RustBuffer) : String
+    return "Rust panicked while handling a Rust panic" if buf.len == 0
+
+    String.new(buf.data, buf.size)
+  end
+
+  # Convert a status code into an exception, if it represents a failure.
+  #
+  # `error_lifter` receives the serialized error buffer, which it must free.
+  def self.check_rust_call(status : RustCallStatus, error_lifter : Proc(RustBuffer, Exception)? = nil) : Nil
+    case status.code
+    when CALL_SUCCESS
+      nil
+    when CALL_ERROR
+      if lifter = error_lifter
+        raise lifter.call(status.error_buf)
+      else
+        raise UnexpectedErrorBuffer.new("call returned an error but no error converter was provided")
+      end
+    when CALL_UNEXPECTED_ERROR
+      raise InternalError.new(panic_message(status.error_buf))
+    else
+      raise UnexpectedCallStatusError.new(status.code)
+    end
+  end
+
+  # Remove `size` bytes from the front of `bytes`, returning the remainder.
+  def self.drop(bytes : Bytes, size : Int32) : Bytes
+    bytes[size, bytes.size - size]? || Bytes.empty
+  end
+end

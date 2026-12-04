@@ -1,0 +1,173 @@
+//! Mapping general-IR types to Crystal type expressions and converters.
+
+use crate::pipeline::{Type, TypeNode};
+
+use super::ffi::ffi_type_name;
+use super::names::{module_name, type_name};
+
+/// Everything the renderer needs to know about a type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeInfo {
+    /// Crystal type expression, e.g. `Array(String?)`.
+    pub ty: String,
+    /// Fully qualified converter namespace/module, e.g. `Arithmetic::FfiConverterTypePerson`.
+    pub converter: String,
+    /// Crystal FFI type, e.g. `UniFFI::RustBuffer`.
+    pub ffi: String,
+    /// True when values cross the FFI as a `RustBuffer`.
+    pub is_buffer: bool,
+}
+
+impl TypeInfo {
+    pub fn lift(&self, expr: &str) -> String {
+        format!("{}.lift({expr})", self.converter)
+    }
+
+    pub fn lower(&self, expr: &str) -> String {
+        format!("{}.lower({expr})", self.converter)
+    }
+
+    pub fn read(&self, io: &str) -> String {
+        format!("{}.read({io})", self.converter)
+    }
+
+    pub fn write(&self, io: &str, expr: &str) -> String {
+        format!("{}.write({io}, {expr})", self.converter)
+    }
+
+    pub fn lift_exception(&self, expr: &str) -> String {
+        format!("{}.lift_exception({expr})", self.converter)
+    }
+}
+
+/// Resolve a type node in the context of `current` namespace.
+pub fn type_info(ty: &TypeNode, current: &str) -> TypeInfo {
+    TypeInfo {
+        ty: crystal_type(&ty.ty, current),
+        converter: converter_name(&ty.canonical_name, owning_namespace(&ty.ty), current),
+        ffi: ffi_type_name(&ty.ffi_type, current),
+        is_buffer: matches!(ty.ffi_type, crate::pipeline::FfiType::RustBuffer(_)),
+    }
+}
+
+fn converter_name(canonical_name: &str, owner: Option<&str>, current: &str) -> String {
+    let name = format!("FfiConverter{canonical_name}");
+    match owner {
+        Some(namespace) if namespace != current => format!("{}::{name}", module_name(namespace)),
+        _ => name,
+    }
+}
+
+/// Namespace that defines a named type, if any.
+pub fn owning_namespace(ty: &Type) -> Option<&str> {
+    match ty {
+        Type::Record { namespace, .. }
+        | Type::Enum { namespace, .. }
+        | Type::Interface { namespace, .. }
+        | Type::CallbackInterface { namespace, .. }
+        | Type::Custom { namespace, .. } => Some(namespace.as_str()),
+        _ => None,
+    }
+}
+
+/// Crystal type expression for a type.
+pub fn crystal_type(ty: &Type, current: &str) -> String {
+    match ty {
+        Type::UInt8 => "UInt8".into(),
+        Type::Int8 => "Int8".into(),
+        Type::UInt16 => "UInt16".into(),
+        Type::Int16 => "Int16".into(),
+        Type::UInt32 => "UInt32".into(),
+        Type::Int32 => "Int32".into(),
+        Type::UInt64 => "UInt64".into(),
+        Type::Int64 => "Int64".into(),
+        Type::Float32 => "Float32".into(),
+        Type::Float64 => "Float64".into(),
+        Type::Boolean => "Bool".into(),
+        Type::String => "String".into(),
+        Type::Bytes => "Bytes".into(),
+        Type::Timestamp => "Time".into(),
+        Type::Duration => "Time::Span".into(),
+        Type::Optional { inner_type } => {
+            format!("{}?", crystal_type(inner_type, current))
+        }
+        Type::Sequence { inner_type } => {
+            format!("Array({})", crystal_type(inner_type, current))
+        }
+        Type::Set { inner_type } => {
+            format!("Set({})", crystal_type(inner_type, current))
+        }
+        Type::Map {
+            key_type,
+            value_type,
+        } => format!(
+            "Hash({}, {})",
+            crystal_type(key_type, current),
+            crystal_type(value_type, current)
+        ),
+        Type::Box { inner_type } => crystal_type(inner_type, current),
+        Type::Record {
+            namespace, name, ..
+        }
+        | Type::Enum {
+            namespace, name, ..
+        }
+        | Type::Interface {
+            namespace, name, ..
+        }
+        | Type::CallbackInterface {
+            namespace, name, ..
+        }
+        | Type::Custom {
+            namespace, name, ..
+        } => user_type_name(namespace, name, current),
+    }
+}
+
+fn user_type_name(namespace: &str, name: &str, current: &str) -> String {
+    let name = type_name(name);
+    if namespace == current {
+        name
+    } else {
+        format!("{}::{name}", module_name(namespace))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn simple(ty: Type) -> TypeNode {
+        TypeNode {
+            canonical_name: match &ty {
+                Type::UInt64 => "UInt64".into(),
+                Type::String => "String".into(),
+                _ => "Type".into(),
+            },
+            id: 0,
+            is_used_as_error: false,
+            has_from_unexpected_callback_error_impl: false,
+            ffi_type: match &ty {
+                Type::UInt64 => crate::pipeline::FfiType::UInt64,
+                _ => crate::pipeline::FfiType::RustBuffer(None),
+            },
+            ty,
+        }
+    }
+
+    #[test]
+    fn primitive_names() {
+        let info = type_info(&simple(Type::UInt64), "arithmetic");
+        assert_eq!(info.ty, "UInt64");
+        assert_eq!(info.converter, "FfiConverterUInt64");
+        assert!(!info.is_buffer);
+    }
+
+    #[test]
+    fn string_is_buffered() {
+        let info = type_info(&simple(Type::String), "arithmetic");
+        assert_eq!(info.ty, "String");
+        assert!(info.is_buffer);
+        assert_eq!(info.ffi, "UniFFI::RustBuffer");
+    }
+}

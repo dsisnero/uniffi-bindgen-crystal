@@ -1,0 +1,211 @@
+//! Rendering of callables (functions, constructors, methods).
+
+use std::fmt::Write;
+
+use crate::pipeline::names::{escape, member_name};
+use crate::pipeline::types::type_info;
+use crate::pipeline::{Argument, Callable, DefaultValue, Literal, Type, TypeNode};
+
+use super::Context;
+
+/// Crystal argument list for a callable.
+pub fn arg_list(callable: &Callable, ctx: &Context<'_>) -> String {
+    let mut args = Vec::new();
+    let trailing_defaults = trailing_default_count(&callable.arguments);
+    for (index, arg) in callable.arguments.iter().enumerate() {
+        let info = type_info(&arg.ty, &ctx.namespace.name);
+        let has_default = index >= callable.arguments.len() - trailing_defaults;
+        let mut item = format!("{} : {}", member_name(&arg.name), info.ty);
+        if has_default {
+            if let Some(default) = default_expr(arg, &info.ty) {
+                item.push_str(" = ");
+                item.push_str(&default);
+            }
+        }
+        args.push(item);
+    }
+    args.join(", ")
+}
+
+/// Number of trailing arguments that can carry a Crystal default value.
+///
+/// Crystal requires defaulted parameters to come last, while UDL allows a
+/// defaulted field anywhere. Non-trailing defaults are emitted as required
+/// parameters.
+fn trailing_default_count(arguments: &[Argument]) -> usize {
+    arguments
+        .iter()
+        .rev()
+        .take_while(|arg| arg.default.is_some() || arg.optional)
+        .count()
+}
+
+pub fn default_expr(arg: &Argument, crystal_ty: &str) -> Option<String> {
+    if let Some(default) = &arg.default {
+        return Some(literal_expr(default, crystal_ty));
+    }
+    if arg.optional {
+        return Some("nil".to_string());
+    }
+    None
+}
+
+fn literal_expr(value: &DefaultValue, crystal_ty: &str) -> String {
+    match value {
+        DefaultValue::Default(_) => type_default(crystal_ty),
+        DefaultValue::Literal(literal) => match literal {
+            Literal::Boolean(value) => value.to_string(),
+            Literal::String(value) => format!("{value:?}"),
+            Literal::UInt(value, _, _) => value.to_string(),
+            Literal::Int(value, _, _) => value.to_string(),
+            Literal::Float(value, _) => value.clone(),
+            Literal::Enum(name, _) => {
+                // Enum defaults are rendered relative to the enum type.
+                if let Some((enum_ty, _)) = crystal_ty.split_once("::") {
+                    format!("{enum_ty}::{name}")
+                } else {
+                    format!("{crystal_ty}::{name}")
+                }
+            }
+            Literal::EmptySequence => format!("{crystal_ty}.new"),
+            Literal::EmptyMap => format!("{crystal_ty}.new"),
+            Literal::EmptySet => format!("{crystal_ty}.new"),
+            Literal::None => "nil".to_string(),
+            Literal::Some { inner } => literal_expr(inner, crystal_ty.trim_end_matches('?')),
+        },
+    }
+}
+
+fn type_default(crystal_ty: &str) -> String {
+    if crystal_ty.ends_with('?') {
+        "nil".into()
+    } else if crystal_ty.starts_with("Array(")
+        || crystal_ty.starts_with("Set(")
+        || crystal_ty.starts_with("Hash(")
+    {
+        format!("{crystal_ty}.new")
+    } else {
+        match crystal_ty {
+            "Bool" => "false".into(),
+            "String" => "\"\"".into(),
+            "Bytes" => "Bytes.empty".into(),
+            "Time" => "Time.unix(0)".into(),
+            "Time::Span" => "Time::Span.zero".into(),
+            _ => "0".into(),
+        }
+    }
+}
+
+/// Split a lowered argument into its Crystal expression for the FFI call.
+pub fn lower_argument(arg: &Argument, ctx: &Context<'_>) -> String {
+    let info = type_info(&arg.ty, &ctx.namespace.name);
+    let name = member_name(&arg.name);
+    // Borrowed byte slices take the zero-copy `ForeignBytes` path.
+    if is_borrowed_bytes(arg) {
+        return format!("UniFFI::ForeignBytes.new({name}.to_slice)");
+    }
+    info.lower(&name)
+}
+
+fn is_borrowed_bytes(arg: &Argument) -> bool {
+    arg.is_borrowed_bytes()
+}
+
+/// Render the FFI call plus call-status handling into `out`.
+///
+/// Lowered arguments are assigned to locals before the call. Passing a
+/// struct-returning call (e.g. `FfiConverterString.lower(name)`) directly as a
+/// `lib` argument crashes the Crystal 1.22 codegen ("Module validation failed:
+/// Referring to an instruction in another function"), so keep the calls apart.
+pub fn emit_call(out: &mut String, ctx: &Context<'_>, callable: &Callable, indent: &str) {
+    let mut names = Vec::new();
+    for (index, arg) in callable.arguments.iter().enumerate() {
+        let local = format!("uniffi_arg_{index}");
+        writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
+        names.push(local);
+    }
+    names.push("status".to_string());
+
+    let call = format!(
+        "{}.{}({})",
+        ctx.lib_name(),
+        callable.ffi_func.0,
+        names.join(", ")
+    );
+    let throws = callable.throws_type.ty.as_ref();
+
+    match throws {
+        Some(error_ty) => {
+            let info = type_info(error_ty, &ctx.namespace.name);
+            writeln!(
+                out,
+                "{indent}result = Ffi.rust_call_with_error(->(buf : UniFFI::RustBuffer) {{ {}.lift_exception(buf) }}) do |status|",
+                info.converter
+            )
+            .unwrap();
+            writeln!(out, "{indent}  {call}").unwrap();
+            writeln!(out, "{indent}end").unwrap();
+        }
+        None => {
+            writeln!(out, "{indent}result = Ffi.rust_call do |status|").unwrap();
+            writeln!(out, "{indent}  {call}").unwrap();
+            writeln!(out, "{indent}end").unwrap();
+        }
+    }
+}
+
+/// Render the conversion of the FFI return value.
+pub fn emit_return_lift(
+    out: &mut String,
+    ctx: &Context<'_>,
+    return_type: &Option<TypeNode>,
+    indent: &str,
+) {
+    match return_type {
+        Some(ty) => {
+            let info = type_info(ty, &ctx.namespace.name);
+            writeln!(out, "{indent}{}", info.lift("result")).unwrap();
+        }
+        None => {
+            writeln!(out, "{indent}nil").unwrap();
+        }
+    }
+}
+
+/// Render a free function.
+pub fn emit_free_function(
+    out: &mut String,
+    ctx: &Context<'_>,
+    function: &crate::pipeline::Function,
+) {
+    let callable = &function.callable;
+    let name = escape(&callable.name);
+    let ret = return_type_name(ctx, callable);
+    writeln!(
+        out,
+        "  def self.{name}({}) : {ret}",
+        arg_list(callable, ctx)
+    )
+    .unwrap();
+    emit_call(out, ctx, callable, "    ");
+    emit_return_lift(out, ctx, &callable.return_type.ty, "    ");
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
+}
+
+pub fn return_type_name(ctx: &Context<'_>, callable: &Callable) -> String {
+    match &callable.return_type.ty {
+        Some(ty) => type_info(ty, &ctx.namespace.name).ty,
+        None => "Nil".to_string(),
+    }
+}
+
+/// Helper used by records/enums/objects for their `Result`-like methods.
+pub fn is_void(ty: &Option<TypeNode>) -> bool {
+    ty.is_none()
+}
+
+/// True when the type definition is a flat enum (no associated data).
+pub fn is_flat_enum(ty: &Type) -> bool {
+    matches!(ty, Type::Enum { .. })
+}

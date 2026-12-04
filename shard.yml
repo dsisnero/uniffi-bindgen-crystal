@@ -1,0 +1,9 @@
+name: uniffi-bindgen-crystal
+version: 0.1.0
+
+authors:
+  - Dominic Sisneros <dsisnero@gmail.com>
+
+crystal: '>= 1.22.3'
+
+license: MIT

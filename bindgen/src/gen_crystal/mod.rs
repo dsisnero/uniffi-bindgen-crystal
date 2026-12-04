@@ -1,0 +1,87 @@
+//! Crystal source rendering.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+
+use anyhow::Result;
+use camino::Utf8Path;
+use uniffi_bindgen::pipeline::initial;
+
+use crate::config::Config;
+use crate::pipeline::{self, Root};
+
+pub mod functions;
+pub mod lib_file;
+pub mod namespace_file;
+pub mod records;
+pub mod runtime;
+pub mod types;
+
+pub fn generate(
+    initial_root: initial::Root,
+    config: &Config,
+    out_dir: &Utf8Path,
+    crate_filter: Option<&str>,
+) -> Result<()> {
+    let mut root = pipeline::pipeline().execute(initial_root)?;
+    if let Some(filter) = crate_filter {
+        let filter = filter.replace('-', "_");
+        root.namespaces.retain(|_, ns| ns.crate_name == filter);
+    }
+    std::fs::create_dir_all(out_dir)?;
+    runtime::write(out_dir)?;
+    for ns in root.namespaces.values() {
+        let ctx = Context {
+            root: &root,
+            namespace: ns,
+            config,
+            emitted_converters: RefCell::new(HashSet::new()),
+        };
+        lib_file::write(&ctx, out_dir)?;
+        namespace_file::write(&ctx, out_dir)?;
+    }
+    Ok(())
+}
+
+pub struct Context<'a> {
+    pub root: &'a Root,
+    pub namespace: &'a pipeline::Namespace,
+    pub config: &'a Config,
+    /// Converters already emitted for this namespace, to dedupe compound types.
+    pub emitted_converters: RefCell<HashSet<String>>,
+}
+
+impl Context<'_> {
+    pub fn module_name(&self) -> String {
+        self.config
+            .module_name
+            .clone()
+            .unwrap_or_else(|| pipeline::names::module_name(&self.namespace.name))
+    }
+
+    pub fn lib_name(&self) -> String {
+        format!("Lib{}", self.module_name())
+    }
+
+    pub fn file_stem(&self) -> String {
+        pipeline::names::file_stem(&self.namespace.name)
+    }
+
+    pub fn link_name(&self) -> String {
+        self.config
+            .cdylib_name
+            .clone()
+            .or_else(|| self.root.cdylib.clone())
+            .unwrap_or_else(|| self.namespace.name.replace('-', "_"))
+    }
+
+    pub fn converter_emitted(&self, canonical_name: &str) -> bool {
+        self.emitted_converters.borrow().contains(canonical_name)
+    }
+
+    pub fn mark_converter(&self, canonical_name: &str) {
+        self.emitted_converters
+            .borrow_mut()
+            .insert(canonical_name.to_string());
+    }
+}

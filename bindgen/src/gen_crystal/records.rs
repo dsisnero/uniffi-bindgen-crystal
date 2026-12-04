@@ -1,0 +1,349 @@
+//! Rendering of records and enums, together with their converters.
+
+use std::fmt::Write;
+
+use crate::pipeline::names::{member_name, type_name, variant_name};
+use crate::pipeline::types::type_info;
+use crate::pipeline::{Enum, FieldsKind, Record, Variant};
+
+use super::functions::{default_expr, is_void};
+use super::Context;
+
+pub fn emit_doc(out: &mut String, indent: &str, docstring: &Option<String>) {
+    let Some(doc) = docstring else { return };
+    for line in doc.lines() {
+        writeln!(
+            out,
+            "{indent}#{}",
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!(" {line}")
+            }
+        )
+        .unwrap();
+    }
+}
+
+fn field_name(index: usize, name: &str, kind: &FieldsKind) -> String {
+    match kind {
+        FieldsKind::Unnamed => format!("e{index}"),
+        FieldsKind::Named | FieldsKind::Unit => member_name(name),
+    }
+}
+
+pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
+    let name = type_name(&record.name);
+    emit_doc(out, "  ", &record.docstring);
+    writeln!(out, "  struct {name}").unwrap();
+    for field in &record.fields {
+        emit_doc(out, "    ", &field.docstring);
+        let info = type_info(&field.ty, &ctx.namespace.name);
+        writeln!(
+            out,
+            "    property {} : {}",
+            member_name(&field.name),
+            info.ty
+        )
+        .unwrap();
+    }
+    if !record.fields.is_empty() {
+        writeln!(out).unwrap();
+        // Crystal requires defaulted parameters last.
+        let mut params: Vec<String> = Vec::new();
+        let defaults: Vec<Option<String>> = record
+            .fields
+            .iter()
+            .map(|field| {
+                let info = type_info(&field.ty, &ctx.namespace.name);
+                match &field.default {
+                    Some(default) => {
+                        let arg = crate::pipeline::Argument {
+                            name: field.name.clone(),
+                            orig_name: field.orig_name.clone(),
+                            ty: field.ty.clone(),
+                            pass_by: crate::pipeline::PassBy::Value,
+                            optional: false,
+                            default: Some(default.clone()),
+                        };
+                        default_expr(&arg, &info.ty)
+                    }
+                    None => None,
+                }
+            })
+            .collect();
+        let trailing = defaults.iter().rev().take_while(|d| d.is_some()).count();
+        let start = defaults.len() - trailing;
+        for (index, field) in record.fields.iter().enumerate() {
+            let info = type_info(&field.ty, &ctx.namespace.name);
+            let mut param = format!("@{} : {}", member_name(&field.name), info.ty);
+            if index >= start {
+                if let Some(default) = &defaults[index] {
+                    param.push_str(" = ");
+                    param.push_str(default);
+                }
+            }
+            params.push(param);
+        }
+        writeln!(out, "    def initialize({})", params.join(", ")).unwrap();
+        writeln!(out, "    end").unwrap();
+    }
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
+
+    emit_record_converter(out, ctx, record);
+}
+
+fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
+    let canonical = &record.self_type.canonical_name;
+    if ctx.converter_emitted(canonical) {
+        return;
+    }
+    let name = type_name(&record.name);
+    let info = type_info(&record.self_type, &ctx.namespace.name);
+    writeln!(out, "  module FfiConverter{canonical}").unwrap();
+    writeln!(out, "    extend self").unwrap();
+    writeln!(
+        out,
+        "    def lift(buf : UniFFI::RustBuffer) : {name}\n      Ffi.lift(buf) {{ |io| read(io) }}\n    end"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "    def lower(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end"
+    )
+    .unwrap();
+    writeln!(out, "    def read(io : IO) : {name}").unwrap();
+    for field in &record.fields {
+        let field_info = type_info(&field.ty, &ctx.namespace.name);
+        writeln!(
+            out,
+            "      {} = {}",
+            member_name(&field.name),
+            field_info.read("io")
+        )
+        .unwrap();
+    }
+    let init = record
+        .fields
+        .iter()
+        .map(|field| format!("{}: {}", member_name(&field.name), member_name(&field.name)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    writeln!(out, "      {name}.new({init})").unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out, "    def write(io : IO, value : {name}) : Nil").unwrap();
+    for field in &record.fields {
+        let field_info = type_info(&field.ty, &ctx.namespace.name);
+        writeln!(
+            out,
+            "      {}",
+            field_info.write("io", &format!("value.{}", member_name(&field.name)))
+        )
+        .unwrap();
+    }
+    writeln!(out, "    end").unwrap();
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
+    let _ = info;
+    ctx.mark_converter(canonical);
+}
+
+pub fn emit_enum(out: &mut String, ctx: &Context<'_>, enumeration: &Enum) {
+    let is_error = enumeration.self_type.is_used_as_error;
+    let name = type_name(&enumeration.name);
+    emit_doc(out, "  ", &enumeration.docstring);
+    if enumeration.is_flat && !is_error {
+        emit_flat_enum(out, enumeration, &name);
+    } else {
+        emit_union_enum(out, ctx, enumeration, &name, is_error);
+    }
+    emit_enum_converter(out, ctx, enumeration, &name, is_error);
+}
+
+fn emit_flat_enum(out: &mut String, enumeration: &Enum, name: &str) {
+    writeln!(out, "  enum {name} : Int32").unwrap();
+    for (index, variant) in enumeration.variants.iter().enumerate() {
+        emit_doc(out, "    ", &variant.docstring);
+        writeln!(out, "    {} = {}", variant_name(&variant.name), index + 1).unwrap();
+    }
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
+}
+
+fn emit_union_enum(
+    out: &mut String,
+    ctx: &Context<'_>,
+    enumeration: &Enum,
+    name: &str,
+    is_error: bool,
+) {
+    let base = if is_error { "Exception" } else { "" };
+    if base.is_empty() {
+        writeln!(out, "  abstract class {name}").unwrap();
+    } else {
+        writeln!(out, "  abstract class {name} < {base}").unwrap();
+    }
+    for (index, variant) in enumeration.variants.iter().enumerate() {
+        emit_variant(out, ctx, name, variant, index, is_error);
+    }
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
+}
+
+fn emit_variant(
+    out: &mut String,
+    ctx: &Context<'_>,
+    parent: &str,
+    variant: &Variant,
+    _index: usize,
+    is_error: bool,
+) {
+    let variant_name = variant_name(&variant.name);
+    emit_doc(out, "    ", &variant.docstring);
+    writeln!(out, "    class {variant_name} < {parent}").unwrap();
+    let fields: Vec<(String, String)> = variant
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(index, field)| {
+            (
+                field_name(index, &field.name, &variant.fields_kind),
+                type_info(&field.ty, &ctx.namespace.name).ty,
+            )
+        })
+        .collect();
+    for (field, ty) in &fields {
+        writeln!(out, "      getter {field} : {ty}").unwrap();
+    }
+    if !fields.is_empty() {
+        writeln!(out).unwrap();
+        let params = fields
+            .iter()
+            .map(|(field, ty)| format!("@{field} : {ty}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(out, "      def initialize({params})").unwrap();
+    } else {
+        writeln!(out).unwrap();
+        writeln!(out, "      def initialize").unwrap();
+    }
+    if is_error {
+        let message = if fields.is_empty() {
+            variant_name
+        } else {
+            let parts = fields
+                .iter()
+                .map(|(field, _)| format!("{field}=#{{{field}}}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{variant_name}: {parts}")
+        };
+        writeln!(out, "        super({message:?})").unwrap();
+    }
+    writeln!(out, "      end").unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out).unwrap();
+}
+
+fn emit_enum_converter(
+    out: &mut String,
+    ctx: &Context<'_>,
+    enumeration: &Enum,
+    name: &str,
+    is_error: bool,
+) {
+    let canonical = &enumeration.self_type.canonical_name;
+    if ctx.converter_emitted(canonical) {
+        return;
+    }
+    writeln!(out, "  module FfiConverter{canonical}").unwrap();
+    writeln!(out, "    extend self").unwrap();
+    writeln!(
+        out,
+        "    def lift(buf : UniFFI::RustBuffer) : {name}\n      Ffi.lift(buf) {{ |io| read(io) }}\n    end"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "    def lower(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end"
+    )
+    .unwrap();
+    if is_error {
+        writeln!(
+            out,
+            "    def lift_exception(buf : UniFFI::RustBuffer) : Exception\n      lift(buf)\n    end"
+        )
+        .unwrap();
+    }
+    writeln!(out, "    def read(io : IO) : {name}").unwrap();
+    writeln!(
+        out,
+        "      discriminant = io.read_bytes(Int32, IO::ByteFormat::BigEndian)"
+    )
+    .unwrap();
+    writeln!(out, "      case discriminant").unwrap();
+    for (index, variant) in enumeration.variants.iter().enumerate() {
+        let vname = variant_name(&variant.name);
+        let fields = variant
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(i, field)| {
+                let info = type_info(&field.ty, &ctx.namespace.name);
+                let _ = field_name(i, &field.name, &variant.fields_kind);
+                info.read("io")
+            })
+            .collect::<Vec<_>>();
+        if fields.is_empty() {
+            writeln!(out, "      when {} then {name}::{vname}.new", index + 1).unwrap();
+        } else {
+            writeln!(
+                out,
+                "      when {} then {name}::{vname}.new({})",
+                index + 1,
+                fields.join(", ")
+            )
+            .unwrap();
+        }
+    }
+    writeln!(
+        out,
+        "      else raise UniFFI::InternalError.new(\"invalid {name} discriminant: #{{discriminant}}\")"
+    )
+    .unwrap();
+    writeln!(out, "      end").unwrap();
+    writeln!(out, "    end").unwrap();
+
+    writeln!(out, "    def write(io : IO, value : {name}) : Nil").unwrap();
+    writeln!(out, "      case value").unwrap();
+    for (index, variant) in enumeration.variants.iter().enumerate() {
+        let vname = variant_name(&variant.name);
+        writeln!(out, "      when {name}::{vname}").unwrap();
+        writeln!(
+            out,
+            "        io.write_bytes({}, Int32, IO::ByteFormat::BigEndian)",
+            index + 1
+        )
+        .unwrap();
+        for (i, field) in variant.fields.iter().enumerate() {
+            let info = type_info(&field.ty, &ctx.namespace.name);
+            let access = format!("value.{}", field_name(i, &field.name, &variant.fields_kind));
+            writeln!(out, "        {}", info.write("io", &access)).unwrap();
+        }
+    }
+    writeln!(
+        out,
+        "      else raise UniFFI::InternalError.new(\"unexpected {name} variant\")"
+    )
+    .unwrap();
+    writeln!(out, "      end").unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out, "  end").unwrap();
+    writeln!(out).unwrap();
+    ctx.mark_converter(canonical);
+}
+
+pub fn unused_is_void_marker(ty: &Option<crate::pipeline::TypeNode>) -> bool {
+    is_void(ty)
+}

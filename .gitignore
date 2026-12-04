@@ -1,0 +1,13 @@
+._*
+/lib/
+/bin/
+/.shards/
+*.dwarf
+
+# Libraries don't need dependency lock
+# Dependencies will be locked in applications that use them
+/shard.lock
+
+# Generated bindings used by the Crystal specs (see scripts/generate.sh)
+/spec/generated/
+/target/
