@@ -68,3 +68,19 @@ matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
 - Defaulted parameters must be trailing.
 - `Time::Span` uses `total_nanoseconds` to avoid float precision loss when
   serializing.
+
+## Async foreign futures (unimplemented)
+
+Async callback/trait methods use Rust's `ForeignFuture` contract: the vtable
+method receives `uniffi_future_callback`, `uniffi_callback_data` and a
+`*mut ForeignFutureDroppedCallbackStruct` out-parameter, and the foreign side
+must complete later with a `ForeignFutureResult<T>` struct.
+
+Attempts to implement this hit Crystal 1.22 codegen/ABI limits: a proc literal
+that needs to carry the completer (a C function pointer parameter) into a fiber
+either (a) becomes a closure whose environment is never passed by Rust, or
+(b) triggers `Module validation failed: Call parameter type does not match
+function signature` when the completer is forwarded to another method. Until a
+capture-free encoding is found, generation fails with an explicit
+`async callback interface methods ... not supported yet` error instead of
+emitting broken code.
