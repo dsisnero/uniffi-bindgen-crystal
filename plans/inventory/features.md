@@ -32,8 +32,9 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | done | callbacks |
 | Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
+| Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | bail with error | – |
 | Custom types | builtin + into/from custom | `general/records.rs` | done | custom |
-| External types | converter from another namespace | `general/type_definitions_from_api.rs` | partial (naming) | none yet |
+| External types | converter from another namespace | `general/type_definitions_from_api.rs` | done | ext-two |
 | Docstrings | rendered as Crystal comments | `general/nodes.rs` | done for types | – |
 | Default values | literals + `Default(T)` | `general/default.rs` | done (named-only fallback) | udl |
 | UDL interfaces | metadata embedded from `.udl` | `uniffi_udl` | done | udl |
@@ -50,6 +51,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | futures | `fixtures/futures` | async fns, cross-thread wakeup, concurrent fibers | green |
 | custom | `fixtures/custom` | custom newtypes + `[bindings.crystal.custom_types]` | green |
 | udl | `fixtures/udl` | `.udl` mode, defaults, UDL errors/enums/records | green |
+| ext-two | `fixtures/ext-two` | types defined in `ext-one` used across namespaces | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

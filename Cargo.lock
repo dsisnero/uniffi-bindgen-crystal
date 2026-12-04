@@ -1121,6 +1121,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-ext-one"
+version = "0.1.0"
+dependencies = [
+ "uniffi",
+]
+
+[[package]]
+name = "uniffi-fixture-ext-two"
+version = "0.1.0"
+dependencies = [
+ "uniffi",
+ "uniffi-fixture-ext-one",
+]
+
+[[package]]
 name = "uniffi-fixture-futures"
 version = "0.1.0"
 dependencies = [

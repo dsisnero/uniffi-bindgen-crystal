@@ -1,0 +1,13 @@
+[package]
+name = "uniffi-fixture-ext-one"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_ext_one"
+
+[dependencies]
+uniffi = { workspace = true }

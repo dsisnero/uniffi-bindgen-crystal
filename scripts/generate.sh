@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 fixtures=("$@")
 if [ ${#fixtures[@]} -eq 0 ]; then
-  fixtures=(arithmetic objects types callbacks futures custom udl coverall)
+  fixtures=(arithmetic objects types callbacks futures custom udl coverall ext-two)
 fi
 
 rm -rf spec/generated

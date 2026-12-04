@@ -28,6 +28,25 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
     writeln!(out, "# Link:      {}.", ctx.link_name()).unwrap();
     writeln!(out, "require \"./uniffi_runtime\"").unwrap();
     writeln!(out, "require \"./lib_{}\"", ctx.file_stem()).unwrap();
+    let mut external: Vec<String> = ns
+        .type_definitions
+        .iter()
+        .filter_map(|definition| match definition {
+            TypeDefinition::External(external) => Some(external.namespace.clone()),
+            _ => None,
+        })
+        .filter(|namespace| namespace != &ns.name)
+        .collect();
+    external.sort();
+    external.dedup();
+    for namespace in external {
+        writeln!(
+            out,
+            "require \"./{}\"",
+            crate::pipeline::names::file_stem(&namespace)
+        )
+        .unwrap();
+    }
     writeln!(out).unwrap();
     writeln!(out, "module {module}").unwrap();
 
@@ -69,12 +88,34 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
             TypeDefinition::Enum(enumeration) => emit_enum(&mut out, ctx, enumeration),
             TypeDefinition::Interface(interface) => {
                 if matches!(interface.imp, crate::pipeline::ObjectImpl::Trait(_)) {
+                    if interface
+                        .methods
+                        .iter()
+                        .any(|method| method.callable.is_async())
+                    {
+                        anyhow::bail!(
+                            "async trait interface methods are not supported yet (namespace {}, type {})",
+                            ns.name,
+                            interface.name
+                        );
+                    }
                     super::traits::emit_trait_interface(&mut out, ctx, interface);
                 } else {
                     super::objects::emit_object(&mut out, ctx, interface);
                 }
             }
             TypeDefinition::CallbackInterface(callback) => {
+                if callback
+                    .methods
+                    .iter()
+                    .any(|method| method.callable.is_async())
+                {
+                    anyhow::bail!(
+                        "async callback interface methods are not supported yet (namespace {}, type {})",
+                        ns.name,
+                        callback.name
+                    );
+                }
                 super::callbacks::emit_callback_interface(&mut out, ctx, callback);
             }
             // Converters are emitted with the other converters; custom types have
