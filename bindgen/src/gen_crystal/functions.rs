@@ -117,12 +117,52 @@ fn is_borrowed_bytes(arg: &Argument) -> bool {
 /// struct-returning call (e.g. `FfiConverterString.lower(name)`) directly as a
 /// `lib` argument crashes the Crystal 1.22 codegen ("Module validation failed:
 /// Referring to an instruction in another function"), so keep the calls apart.
-pub fn emit_call(out: &mut String, ctx: &Context<'_>, callable: &Callable, indent: &str) {
+///
+/// `receiver` is the expression yielding the cloned object handle for method
+/// and trait calls; it is consumed by Rust, hence the clone at every call site.
+pub fn emit_call(
+    out: &mut String,
+    ctx: &Context<'_>,
+    callable: &Callable,
+    receiver: Option<&str>,
+    indent: &str,
+) {
+    let ffi_args = ctx
+        .ffi_function(&callable.ffi_func.0)
+        .map(|function| function.arguments.clone())
+        .unwrap_or_default();
+
     let mut names = Vec::new();
-    for (index, arg) in callable.arguments.iter().enumerate() {
-        let local = format!("uniffi_arg_{index}");
-        writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
-        names.push(local);
+    if ffi_args.is_empty() {
+        for (index, arg) in callable.arguments.iter().enumerate() {
+            let local = format!("uniffi_arg_{index}");
+            writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
+            names.push(local);
+        }
+    } else {
+        let mut next_declared = 0;
+        for (index, ffi_arg) in ffi_args.iter().enumerate() {
+            let local = format!("uniffi_arg_{index}");
+            if ffi_arg.name == "uniffi_self" {
+                let receiver = receiver
+                    .unwrap_or_else(|| panic!("missing receiver for {}", callable.ffi_func.0));
+                writeln!(out, "{indent}{local} = {receiver}.value").unwrap();
+            } else {
+                let arg = callable
+                    .arguments
+                    .iter()
+                    .position(|arg| arg.name == ffi_arg.name || arg.orig_name == ffi_arg.name)
+                    .unwrap_or_else(|| {
+                        let position = next_declared;
+                        next_declared += 1;
+                        position
+                    });
+                next_declared = next_declared.max(arg + 1);
+                let arg = &callable.arguments[arg];
+                writeln!(out, "{indent}{local} = {}", lower_argument(arg, ctx)).unwrap();
+            }
+            names.push(local);
+        }
     }
     names.push("status".to_string());
 
@@ -183,14 +223,24 @@ pub fn emit_free_function(
     let ret = return_type_name(ctx, callable);
     writeln!(
         out,
-        "  def self.{name}({}) : {ret}",
-        arg_list(callable, ctx)
+        "  def self.{name}{} : {ret}",
+        arg_suffix(callable, ctx)
     )
     .unwrap();
-    emit_call(out, ctx, callable, "    ");
+    emit_call(out, ctx, callable, None, "    ");
     emit_return_lift(out, ctx, &callable.return_type.ty, "    ");
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
+}
+
+/// `(...)` for callables with arguments, nothing for zero-argument callables.
+pub fn arg_suffix(callable: &Callable, ctx: &Context<'_>) -> String {
+    let args = arg_list(callable, ctx);
+    if args.is_empty() {
+        String::new()
+    } else {
+        format!("({args})")
+    }
 }
 
 pub fn return_type_name(ctx: &Context<'_>, callable: &Callable) -> String {

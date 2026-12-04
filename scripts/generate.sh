@@ -7,14 +7,15 @@ cd "$(dirname "$0")/.."
 
 fixtures=("$@")
 if [ ${#fixtures[@]} -eq 0 ]; then
-  fixtures=(arithmetic)
+  fixtures=(arithmetic objects)
 fi
 
+rm -rf spec/generated
 mkdir -p spec/generated
 
 for fixture in "${fixtures[@]}"; do
   crate="uniffi-fixture-${fixture}"
-  out="spec/generated/${fixture}"
+  out="spec/generated"
 
   cargo build -q -p "$crate"
 
@@ -31,8 +32,6 @@ for pkg in json.load(sys.stdin)['packages']:
 raise SystemExit('no cdylib target for ' + crate)
 ")"
 
-  rm -rf "$out"
-  mkdir -p "$out"
   libfile="target/debug/lib${lib}.dylib"
   if [ ! -f "$libfile" ]; then
     libfile="target/debug/lib${lib}.so"

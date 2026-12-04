@@ -49,6 +49,15 @@ module UniFFI
     end
   end
 
+  # An opaque Rust object reference (`Arc<T>` leaked as a pointer-sized value).
+  # Only meaningful to the generated class that wraps the concrete type.
+  struct Handle
+    getter value : UInt64
+
+    def initialize(@value : UInt64)
+    end
+  end
+
   # Borrowed bytes owned by the foreign caller. Only valid for the duration of
   # the call it was passed to.
   @[Extern]

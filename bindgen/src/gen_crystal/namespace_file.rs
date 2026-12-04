@@ -68,11 +68,14 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
             TypeDefinition::Record(record) => emit_record(&mut out, ctx, record),
             TypeDefinition::Enum(enumeration) => emit_enum(&mut out, ctx, enumeration),
             TypeDefinition::Interface(interface) => {
-                anyhow::bail!(
-                    "object interfaces are not supported yet (namespace {}, type {})",
-                    ns.name,
-                    interface.name
-                )
+                if matches!(interface.imp, crate::pipeline::ObjectImpl::Trait(_)) {
+                    anyhow::bail!(
+                        "trait interfaces are not supported yet (namespace {}, type {})",
+                        ns.name,
+                        interface.name
+                    );
+                }
+                super::objects::emit_object(&mut out, ctx, interface);
             }
             TypeDefinition::CallbackInterface(callback) => {
                 anyhow::bail!(

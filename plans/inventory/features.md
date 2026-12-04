@@ -25,9 +25,9 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Panic propagation | `code == 2`, UTF-8 payload | `Helpers.*` | done | arithmetic |
 | Contract version | `ffi_<ns>_uniffi_contract_version` | `general/checksums.rs` | done | implicit |
 | API checksums | `uniffi_<ns>_checksum_*` | same | done | implicit |
-| Objects `Arc<T>` | opaque u64 handle, clone/free | `general/objects.rs` | todo | – |
-| Constructors / methods | handle arg first, clone per call | same | todo | – |
-| Display/Debug/Eq/Hash traits | `uniffi_trait_methods` | `general/uniffi_traits.rs` | todo | – |
+| Objects `Arc<T>` | opaque u64 handle, clone/free | `general/objects.rs` | done | objects |
+| Constructors / methods | handle arg first, clone per call | same | done | objects |
+| Display/Debug/Eq/Hash traits | `uniffi_trait_methods` | `general/uniffi_traits.rs` | Display/Debug done | objects |
 | Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | todo | – |
 | Foreign traits | `with_foreign` interfaces | same | todo | – |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | todo | – |
@@ -41,7 +41,8 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Fixture | Source | Needs | State |
 | --- | --- | --- | --- |
 | arithmetic | `examples/arithmetic` (proc-macro port) | functions, errors, strings, bytes | green |
-| coverall | `fixtures/coverall` | records, enums, objects, timestamps | todo |
+| coverall | `fixtures/coverall` | records, enums, objects, timestamps | todo (objects now supported) |
+| objects | `fixtures/objects` | objects, Arc args/returns, traits, GC | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

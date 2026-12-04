@@ -13,6 +13,7 @@ use crate::pipeline::{self, Root};
 pub mod functions;
 pub mod lib_file;
 pub mod namespace_file;
+pub mod objects;
 pub mod records;
 pub mod runtime;
 pub mod types;
@@ -73,6 +74,18 @@ impl Context<'_> {
             .clone()
             .or_else(|| self.root.cdylib.clone())
             .unwrap_or_else(|| self.namespace.name.replace('-', "_"))
+    }
+
+    pub fn ffi_function(&self, name: &str) -> Option<&pipeline::FfiFunction> {
+        self.namespace
+            .ffi_definitions
+            .iter()
+            .find_map(|definition| match definition {
+                pipeline::FfiDefinition::RustFunction(function) if function.name.0 == name => {
+                    Some(function)
+                }
+                _ => None,
+            })
     }
 
     pub fn converter_emitted(&self, canonical_name: &str) -> bool {

@@ -1,3 +1,4 @@
 require "spec"
 
-require "./generated/arithmetic/uniffi_arithmetic"
+require "./generated/uniffi_arithmetic"
+require "./generated/uniffi_objects"
