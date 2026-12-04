@@ -205,7 +205,7 @@ fn emit_object_converter(out: &mut String, ctx: &Context<'_>, interface: &Interf
     .unwrap();
     writeln!(
         out,
-        "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(value.clone_handle.value, UInt64, IO::ByteFormat::BigEndian)\n    end"
+        "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(value.clone_handle.value, IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
     writeln!(out, "  end").unwrap();

@@ -1105,6 +1105,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-coverall"
+version = "0.1.0"
+dependencies = [
+ "once_cell",
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-custom"
 version = "0.1.0"
 dependencies = [

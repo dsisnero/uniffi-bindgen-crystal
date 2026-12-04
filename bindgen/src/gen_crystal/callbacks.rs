@@ -294,7 +294,7 @@ pub fn emit_converter(
     }
     writeln!(
         out,
-        "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), UInt64, IO::ByteFormat::BigEndian)\n    end"
+        "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
     writeln!(out, "  end").unwrap();

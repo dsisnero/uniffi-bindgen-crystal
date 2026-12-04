@@ -5,7 +5,7 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 
 ## Where we are
 
-**Focus:** custom types and UDL-defined interfaces are green end to end.
+**Focus:** the upstream `coverall` fixture is green end to end.
 
 - Generator: `bindgen/` (Rust, `uniffi_bindgen` 0.33 + `general` pipeline).
 - Supported: free functions, primitive/`String`/`Bytes` arguments and returns,
@@ -30,16 +30,21 @@ Live status for the Crystal bindings generator. Upstream source of truth:
   options; crate-level `uniffi.toml` is discovered through cargo metadata.
 - UDL mode: `.udl` interfaces load through the library metadata; UDL defaults
   (including non-trailing ones via a named-only initializer) are applied.
+- Flat errors: message-based on the wire (read consumes the message, lowering
+  writes only the discriminant, matching Rust's lower-only semantics).
+- Coverall (`fixtures/coverall`, upstream UDL + macros): dictionaries with
+  object fields, data-carrying enums, flat/rich errors, `Arc<Self>` methods,
+  fallible constructors, trait objects in both directions.
 - Not supported yet (generator bails): async callback/trait methods, external
   types from other namespaces (naming only).
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** a broad interaction fixture modelled on `coverall`, then async
-callback/trait methods and external types.
+**Next up:** external types across namespaces, then async callback/trait
+methods (the only remaining `bail!` paths).
 
-Evidence: 58 specs across arithmetic (11), objects (11), types (12), callbacks
-(8), futures (6), custom (4) and UDL (6).
+Evidence: 74 specs across arithmetic (11), objects (11), types (12), callbacks
+(8), futures (6), custom (4), UDL (6) and coverall (16).
 
 ## Gates
 
@@ -50,7 +55,7 @@ Evidence: 58 specs across arithmetic (11), objects (11), types (12), callbacks
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 58/58 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 74/74 green |
 
 ## Phase status
 
@@ -62,7 +67,7 @@ Evidence: 58 specs across arithmetic (11), objects (11), types (12), callbacks
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
 | 6 | Async functions / Rust futures | done (free functions + methods) |
-| 7 | Full fixture suite, packaging, CI matrix | partial (arithmetic, objects, types, callbacks, futures) |
+| 7 | Full fixture suite, packaging, CI matrix | partial (7 fixtures incl. coverall) |
 
 ## Inventory pointers
 

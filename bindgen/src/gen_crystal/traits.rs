@@ -35,7 +35,7 @@ pub fn emit_trait_interface(out: &mut String, ctx: &Context<'_>, interface: &Int
         &interface.methods,
     );
 
-    emit_reference_class(out, ctx, interface, &name, &reference);
+    emit_reference_class(out, ctx, interface, &name, &reference, &dispatch);
 
     if let Some(vtable) = &interface.vtable {
         callbacks::emit_dispatch_module(out, ctx, vtable, &name, &dispatch);
@@ -52,6 +52,7 @@ fn emit_reference_class(
     interface: &Interface,
     name: &str,
     reference: &str,
+    dispatch: &str,
 ) {
     let clone_fn = interface.ffi_func_clone.0.clone();
     let free_fn = interface.ffi_func_free.0.clone();
@@ -83,14 +84,37 @@ fn emit_reference_class(
     writeln!(out, "      @closed.get").unwrap();
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
+    writeln!(
+        out,
+        "    # Rust uses pointer-valued (even) handles for its own objects and odd"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "    # handles for foreign implementations. Both arrive here because a trait"
+    )
+    .unwrap();
+    writeln!(out, "    # object can round-trip through Rust unchanged.").unwrap();
+    writeln!(out, "    def foreign? : Bool").unwrap();
+    writeln!(out, "      @handle.value.odd?").unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out).unwrap();
+    writeln!(out, "    def crystal_object : {name}").unwrap();
+    writeln!(out, "      {dispatch}::HANDLES.get(@handle.value)").unwrap();
+    writeln!(out, "    end").unwrap();
+    writeln!(out).unwrap();
     writeln!(out, "    def close : Nil").unwrap();
     writeln!(out, "      return if @closed.swap(true)").unwrap();
     writeln!(out, "      begin").unwrap();
+    writeln!(out, "        if foreign?").unwrap();
+    writeln!(out, "          {dispatch}::HANDLES.free(@handle.value)").unwrap();
+    writeln!(out, "        else").unwrap();
     writeln!(
         out,
-        "        Ffi.rust_call {{ |status| {lib}.{free_fn}(@handle.value, status) }}"
+        "          Ffi.rust_call {{ |status| {lib}.{free_fn}(@handle.value, status) }}"
     )
     .unwrap();
+    writeln!(out, "        end").unwrap();
     writeln!(out, "      rescue").unwrap();
     writeln!(out, "      end").unwrap();
     writeln!(out, "    end").unwrap();
@@ -105,12 +129,20 @@ fn emit_reference_class(
         "      raise UniFFI::ObjectClosedError.new if @closed.get"
     )
     .unwrap();
+    writeln!(out, "      if foreign?").unwrap();
     writeln!(
         out,
-        "      handle = Ffi.rust_call {{ |status| {lib}.{clone_fn}(@handle.value, status) }}"
+        "        UniFFI::Handle.new({dispatch}::HANDLES.clone(@handle.value))"
     )
     .unwrap();
-    writeln!(out, "      UniFFI::Handle.new(handle)").unwrap();
+    writeln!(out, "      else").unwrap();
+    writeln!(
+        out,
+        "        handle = Ffi.rust_call {{ |status| {lib}.{clone_fn}(@handle.value, status) }}"
+    )
+    .unwrap();
+    writeln!(out, "        UniFFI::Handle.new(handle)").unwrap();
+    writeln!(out, "      end").unwrap();
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
 
@@ -125,6 +157,20 @@ fn emit_reference_class(
             return_type_name(ctx, callable)
         )
         .unwrap();
+        let method_name = member_name(&callable.name);
+        let forwarded_args = callable
+            .arguments
+            .iter()
+            .map(|arg| crate::pipeline::names::member_name(&arg.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(out, "      if foreign?").unwrap();
+        writeln!(
+            out,
+            "        return crystal_object.{method_name}({forwarded_args})"
+        )
+        .unwrap();
+        writeln!(out, "      end").unwrap();
         if callable.is_async() {
             super::functions::emit_async_body(out, ctx, callable, Some("clone_handle"), "      ");
         } else {
@@ -182,7 +228,7 @@ fn emit_converter(
     .unwrap();
     writeln!(
         out,
-        "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), UInt64, IO::ByteFormat::BigEndian)\n    end"
+        "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
     writeln!(out, "  end").unwrap();

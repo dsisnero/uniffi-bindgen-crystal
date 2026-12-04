@@ -11,9 +11,11 @@ Generate idiomatic Crystal bindings for Rust libraries that expose a
 
 ## Status
 
-Phase 1 (primitives, strings, bytes, functions, errors, contract/checksum
-verification) is supported end to end against `fixtures/arithmetic`.
-See `plans/parity.md` for the live status.
+Supported: primitives, strings, bytes, records, enums, errors (rich and flat),
+objects (`Arc<T>`), callback interfaces, trait interfaces, async functions,
+custom types, UDL and proc-macro interfaces, defaults and contract/checksum
+verification. The upstream `coverall` fixture runs end to end.
+See `plans/parity.md` for the live status and `plans/inventory/` for details.
 
 ## Usage
 
@@ -40,6 +42,8 @@ Generated files:
 ```bash
 scripts/generate.sh          # build fixtures + regenerate spec/generated
 scripts/check.sh             # cargo fmt/test/clippy + crystal format/spec
+
+CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec
 ```
 
 ## Contributors

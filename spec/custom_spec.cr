@@ -1,19 +1,5 @@
 require "./spec_helper"
 
-struct UserId
-  getter raw : Int64
-
-  def initialize(@raw : Int64)
-  end
-end
-
-struct Name
-  getter value : String
-
-  def initialize(@value : String)
-  end
-end
-
 describe "custom types fixture" do
   it "round-trips a custom primitive type" do
     UniffiCustom.echo_user_id(UserId.new(99_i64)).should eq UserId.new(99_i64)

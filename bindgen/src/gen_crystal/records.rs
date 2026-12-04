@@ -199,14 +199,19 @@ fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
 
 pub fn emit_enum(out: &mut String, ctx: &Context<'_>, enumeration: &Enum) {
     let is_error = enumeration.self_type.is_used_as_error;
+    // "Flat" errors serialize their `Display` message instead of variant data.
+    let flat_error = matches!(
+        enumeration.shape,
+        crate::pipeline::EnumShape::Error { flat: true }
+    );
     let name = type_name(&enumeration.name);
     emit_doc(out, "  ", &enumeration.docstring);
     if enumeration.is_flat && !is_error {
         emit_flat_enum(out, enumeration, &name);
     } else {
-        emit_union_enum(out, ctx, enumeration, &name, is_error);
+        emit_union_enum(out, ctx, enumeration, &name, is_error, flat_error);
     }
-    emit_enum_converter(out, ctx, enumeration, &name, is_error);
+    emit_enum_converter(out, ctx, enumeration, &name, is_error, flat_error);
 }
 
 fn emit_flat_enum(out: &mut String, enumeration: &Enum, name: &str) {
@@ -225,6 +230,7 @@ fn emit_union_enum(
     enumeration: &Enum,
     name: &str,
     is_error: bool,
+    flat_error: bool,
 ) {
     let base = if is_error { "Exception" } else { "" };
     if base.is_empty() {
@@ -233,7 +239,7 @@ fn emit_union_enum(
         writeln!(out, "  abstract class {name} < {base}").unwrap();
     }
     for (index, variant) in enumeration.variants.iter().enumerate() {
-        emit_variant(out, ctx, name, variant, index, is_error);
+        emit_variant(out, ctx, name, variant, index, is_error, flat_error);
     }
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
@@ -246,28 +252,41 @@ fn emit_variant(
     variant: &Variant,
     _index: usize,
     is_error: bool,
+    flat_error: bool,
 ) {
     let variant_name = variant_name(&variant.name);
     emit_doc(out, "    ", &variant.docstring);
     writeln!(out, "    class {variant_name} < {parent}").unwrap();
-    let fields: Vec<(String, String)> = variant
-        .fields
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            let name = field_name(index, &field.name, &variant.fields_kind);
-            let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
-                storage_field_name(is_error, &name)
-            } else {
-                name
-            };
-            (storage, ctx.type_info(&field.ty).ty)
-        })
-        .collect();
+    let fields: Vec<(String, String)> = if flat_error {
+        Vec::new()
+    } else {
+        variant
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(index, field)| {
+                let name = field_name(index, &field.name, &variant.fields_kind);
+                let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
+                    storage_field_name(is_error, &name)
+                } else {
+                    name
+                };
+                (storage, ctx.type_info(&field.ty).ty)
+            })
+            .collect()
+    };
     for (field, ty) in &fields {
         writeln!(out, "      getter {field} : {ty}").unwrap();
     }
-    if !fields.is_empty() {
+    if flat_error {
+        writeln!(out).unwrap();
+        writeln!(
+            out,
+            "      def initialize(message : String = {variant_name:?})"
+        )
+        .unwrap();
+        writeln!(out, "        super(message)").unwrap();
+    } else if !fields.is_empty() {
         writeln!(out).unwrap();
         let params = fields
             .iter()
@@ -279,7 +298,7 @@ fn emit_variant(
         writeln!(out).unwrap();
         writeln!(out, "      def initialize").unwrap();
     }
-    if is_error {
+    if is_error && !flat_error {
         let message = if fields.is_empty() {
             variant_name
         } else {
@@ -307,6 +326,20 @@ fn emit_variant(
                 writeln!(out, "      end").unwrap();
             }
         }
+    }
+
+    if flat_error {
+        writeln!(out).unwrap();
+        writeln!(out, "      def ==(other : self) : Bool").unwrap();
+        writeln!(out, "        message == other.message").unwrap();
+        writeln!(out, "      end").unwrap();
+        writeln!(out).unwrap();
+        writeln!(out, "      def hash(hasher)").unwrap();
+        writeln!(out, "        message.hash(hasher)").unwrap();
+        writeln!(out, "      end").unwrap();
+        writeln!(out, "    end").unwrap();
+        writeln!(out).unwrap();
+        return;
     }
 
     let field_names: Vec<String> = fields.iter().map(|(field, _)| field.clone()).collect();
@@ -340,6 +373,7 @@ fn emit_enum_converter(
     enumeration: &Enum,
     name: &str,
     is_error: bool,
+    flat_error: bool,
 ) {
     let canonical = &enumeration.self_type.canonical_name;
     if ctx.converter_emitted(canonical) {
@@ -370,6 +404,54 @@ fn emit_enum_converter(
         "      discriminant = io.read_bytes(Int32, IO::ByteFormat::BigEndian)"
     )
     .unwrap();
+    if flat_error {
+        writeln!(
+            out,
+            "      message = FfiConverterString.read(io)\n      case discriminant"
+        )
+        .unwrap();
+        for (index, variant) in enumeration.variants.iter().enumerate() {
+            writeln!(
+                out,
+                "      when {} then {name}::{}.new(message)",
+                index + 1,
+                variant_name(&variant.name)
+            )
+            .unwrap();
+        }
+        writeln!(
+            out,
+            "      else raise UniFFI::InternalError.new(\"invalid {name} discriminant: #{{discriminant}}\")"
+        )
+        .unwrap();
+        writeln!(out, "      end").unwrap();
+        writeln!(out, "    end").unwrap();
+        writeln!(out, "    def write(io : IO, value : {name}) : Nil").unwrap();
+        writeln!(out, "      case value").unwrap();
+        for (index, variant) in enumeration.variants.iter().enumerate() {
+            writeln!(out, "      when {name}::{}", variant_name(&variant.name)).unwrap();
+            writeln!(
+                out,
+                "        io.write_bytes({}_i32, IO::ByteFormat::BigEndian)",
+                index + 1
+            )
+            .unwrap();
+        }
+        writeln!(
+            out,
+            "      else raise UniFFI::InternalError.new(\"unexpected {name} variant\")"
+        )
+        .unwrap();
+        writeln!(out, "      end").unwrap();
+        // Rust reads only the discriminant for flat errors (they are
+        // lower-only); writing the message would leave junk in the buffer.
+        writeln!(out, "    end").unwrap();
+        writeln!(out, "  end").unwrap();
+        writeln!(out).unwrap();
+        ctx.mark_converter(canonical);
+        return;
+    }
+
     if enumeration.is_flat && !is_error {
         writeln!(
             out,

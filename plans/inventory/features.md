@@ -21,7 +21,8 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Records | fields in declaration order, buffer | `general/records.rs` | done (value semantics) | types |
 | Flat enums | i32 1-indexed discriminant, buffer | `uniffi_macros/src/enum_.rs` | done | types |
 | Data-carrying enums | i32 tag + variant fields | same | done | types |
-| Error enums | i32 tag + fields, `RustCallStatus.code == 1` | same | done | arithmetic |
+| Error enums | i32 tag + fields, `RustCallStatus.code == 1` | same | done | arithmetic, coverall |
+| Flat errors | message string on lift, tag-only on lower | `uniffi_macros/src/error.rs` | done | coverall |
 | Panic propagation | `code == 2`, UTF-8 payload | `Helpers.*` | done | arithmetic |
 | Contract version | `ffi_<ns>_uniffi_contract_version` | `general/checksums.rs` | done | implicit |
 | API checksums | `uniffi_<ns>_checksum_*` | same | done | implicit |
@@ -42,7 +43,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Fixture | Source | Needs | State |
 | --- | --- | --- | --- |
 | arithmetic | `examples/arithmetic` (proc-macro port) | functions, errors, strings, bytes | green |
-| coverall | `fixtures/coverall` | records, enums, objects, timestamps | todo (objects now supported) |
+| coverall | `fixtures/coverall` (upstream) | records, enums, objects, traits, errors | green |
 | objects | `fixtures/objects` | objects, Arc args/returns, traits, GC | green |
 | types | `fixtures/types` | records, enums, compounds, timestamp/duration | green |
 | callbacks | `fixtures/callbacks` | callback interfaces, error propagation | green |
