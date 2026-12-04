@@ -10,6 +10,7 @@ use uniffi_bindgen::pipeline::initial;
 use crate::config::Config;
 use crate::pipeline::{self, Root};
 
+pub mod callbacks;
 pub mod functions;
 pub mod lib_file;
 pub mod namespace_file;

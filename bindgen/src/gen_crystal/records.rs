@@ -25,6 +25,16 @@ pub fn emit_doc(out: &mut String, indent: &str, docstring: &Option<String>) {
     }
 }
 
+/// Error variants inherit `@message`, `@cause` and `@backtrace` from
+/// `Exception`, so fields with those names use a distinct instance variable.
+fn storage_field_name(is_error: bool, field: &str) -> String {
+    if is_error && matches!(field, "message" | "cause" | "backtrace") {
+        format!("uniffi_{field}")
+    } else {
+        field.to_string()
+    }
+}
+
 fn field_name(index: usize, name: &str, kind: &FieldsKind) -> String {
     match kind {
         FieldsKind::Unnamed => format!("e{index}"),
@@ -236,10 +246,13 @@ fn emit_variant(
         .iter()
         .enumerate()
         .map(|(index, field)| {
-            (
-                field_name(index, &field.name, &variant.fields_kind),
-                type_info(&field.ty, &ctx.namespace.name).ty,
-            )
+            let name = field_name(index, &field.name, &variant.fields_kind);
+            let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
+                storage_field_name(is_error, &name)
+            } else {
+                name
+            };
+            (storage, type_info(&field.ty, &ctx.namespace.name).ty)
         })
         .collect();
     for (field, ty) in &fields {
@@ -263,7 +276,8 @@ fn emit_variant(
         } else {
             let parts = fields
                 .iter()
-                .map(|(field, _)| format!("{field}=#{{{field}}}"))
+                .zip(variant.fields.iter())
+                .map(|((storage, _), field)| format!("{} = #{{{storage}}}", field.name))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("{variant_name}: {parts}")
@@ -271,6 +285,20 @@ fn emit_variant(
         writeln!(out, "        super({message:?})").unwrap();
     }
     writeln!(out, "      end").unwrap();
+
+    if is_error && matches!(variant.fields_kind, FieldsKind::Named) {
+        for field in &variant.fields {
+            let name = member_name(&field.name);
+            if matches!(name.as_str(), "message" | "cause" | "backtrace") {
+                let storage = storage_field_name(true, &name);
+                let ty = type_info(&field.ty, &ctx.namespace.name).ty;
+                writeln!(out).unwrap();
+                writeln!(out, "      def {name} : {ty}?").unwrap();
+                writeln!(out, "        @{storage}").unwrap();
+                writeln!(out, "      end").unwrap();
+            }
+        }
+    }
 
     let field_names: Vec<String> = fields.iter().map(|(field, _)| field.clone()).collect();
     let comparison = if field_names.is_empty() {
@@ -396,7 +424,13 @@ fn emit_enum_converter(
         .unwrap();
         for (i, field) in variant.fields.iter().enumerate() {
             let info = type_info(&field.ty, &ctx.namespace.name);
-            let access = format!("value.{}", field_name(i, &field.name, &variant.fields_kind));
+            let name = field_name(i, &field.name, &variant.fields_kind);
+            let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
+                storage_field_name(is_error, &name)
+            } else {
+                name
+            };
+            let access = format!("value.{storage}");
             writeln!(out, "        {}", info.write("io", &access)).unwrap();
         }
     }

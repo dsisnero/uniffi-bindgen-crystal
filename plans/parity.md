@@ -5,7 +5,7 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 
 ## Where we are
 
-**Focus:** compound types are verified end to end on the `types` fixture.
+**Focus:** callback interfaces are green end to end on the `callbacks` fixture.
 
 - Generator: `bindgen/` (Rust, `uniffi_bindgen` 0.33 + `general` pipeline).
 - Supported: free functions, primitive/`String`/`Bytes` arguments and returns,
@@ -16,16 +16,19 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Objects: constructors (primary + named), instance methods, `Arc<T>` arguments
   and returns, handle clone-per-call, `close`/`finalize` (GC) release,
   `Display`/`Debug`/`Eq`/`Hash` trait methods.
-- Not supported yet (generator bails): trait interfaces, callback interfaces,
-  async functions, custom types.
+- Callbacks: foreign `module` interfaces, handle maps with clone/free
+  refcounting, vtable registration at load, expected errors serialized back to
+  Rust (`code = 1`), unexpected exceptions sent as a UTF-8 message (`code = 2`).
+- Not supported yet (generator bails): trait interfaces, async functions,
+  custom types.
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** callback interfaces (Phase 5): handle map, vtable structs and
-error propagation from Crystal callbacks into Rust.
+**Next up:** async functions (Phase 6): Rust futures bridged to Crystal
+fibers with a thread-safe wakeup.
 
-Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (10,
-including a GC finalizer test) and `spec/types_spec.cr` (12) pass.
+Evidence: `spec/arithmetic_spec.cr` (11), `spec/objects_spec.cr` (10),
+`spec/types_spec.cr` (12) and `spec/callbacks_spec.cr` (5) pass.
 
 ## Gates
 
@@ -36,7 +39,7 @@ including a GC finalizer test) and `spec/types_spec.cr` (12) pass.
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 33/33 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 38/38 green |
 
 ## Phase status
 
@@ -46,9 +49,9 @@ including a GC finalizer test) and `spec/types_spec.cr` (12) pass.
 | 2 | C ABI + runtime hardening, contract/checksum checks | done (folded into 1) |
 | 3 | Records, enums, compounds, custom errors | done (types fixture) |
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
-| 5 | Callback interfaces, foreign traits | not started |
+| 5 | Callback interfaces, foreign traits | callbacks done; foreign traits pending |
 | 6 | Async functions / Rust futures | not started |
-| 7 | Full fixture suite, packaging, CI matrix | partial (arithmetic, objects, types) |
+| 7 | Full fixture suite, packaging, CI matrix | partial (arithmetic, objects, types, callbacks) |
 
 ## Inventory pointers
 

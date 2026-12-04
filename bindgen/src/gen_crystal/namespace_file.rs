@@ -78,11 +78,7 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
                 super::objects::emit_object(&mut out, ctx, interface);
             }
             TypeDefinition::CallbackInterface(callback) => {
-                anyhow::bail!(
-                    "callback interfaces are not supported yet (namespace {}, type {})",
-                    ns.name,
-                    callback.name
-                )
+                super::callbacks::emit_callback_interface(&mut out, ctx, callback);
             }
             TypeDefinition::Custom(custom) => {
                 anyhow::bail!(
@@ -118,6 +114,15 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
         super::functions::emit_free_function(&mut out, ctx, function);
     }
 
+    for definition in &ns.type_definitions {
+        if let TypeDefinition::CallbackInterface(callback) = definition {
+            let dispatch = format!(
+                "{}Callback",
+                crate::pipeline::names::type_name(&callback.name)
+            );
+            writeln!(out, "{dispatch}.register").unwrap();
+        }
+    }
     writeln!(out, "end").unwrap();
     writeln!(out).unwrap();
     writeln!(out, "{module}.check_contract_version").unwrap();

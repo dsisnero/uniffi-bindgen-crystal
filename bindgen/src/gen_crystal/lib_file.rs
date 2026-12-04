@@ -52,7 +52,12 @@ pub fn render(ctx: &Context<'_>) -> String {
                     out,
                     "  alias {} = {}",
                     func.name.0,
-                    proc_type(&func.arguments, &func.return_type, &ns.name)
+                    proc_type(
+                        &func.arguments,
+                        &func.return_type,
+                        func.has_rust_call_status_arg,
+                        &ns.name,
+                    )
                 )
                 .unwrap();
                 writeln!(out).unwrap();
@@ -107,12 +112,16 @@ fn render_function(out: &mut String, function: &FfiFunction, namespace: &str) {
 fn proc_type(
     arguments: &[crate::pipeline::FfiArgument],
     return_type: &crate::pipeline::FfiReturnType,
+    has_rust_call_status_arg: bool,
     namespace: &str,
 ) -> String {
     let mut parts: Vec<String> = arguments
         .iter()
         .map(|arg| ffi_type_name(&arg.ty, namespace))
         .collect();
+    if has_rust_call_status_arg {
+        parts.push("UniFFI::RustCallStatus*".to_string());
+    }
     let ret = match &return_type.ty {
         Some(FfiType::VoidPointer) | None => "Void".to_string(),
         Some(ty) => ffi_type_name(ty, namespace),

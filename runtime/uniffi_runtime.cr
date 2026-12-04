@@ -116,6 +116,67 @@ module UniFFI
     end
   end
 
+  # A callback handle was not found in the foreign handle map.
+  class UnknownHandleError < Exception
+    getter handle : UInt64
+
+    def initialize(@handle : UInt64)
+      super("unknown foreign object handle: #{@handle}")
+    end
+  end
+
+  # Maps opaque handles owned by Rust to foreign objects.
+  #
+  # Handles are odd numbers so they can never collide with the pointer-valued
+  # handles Rust uses for its own objects. The map keeps a strong reference to
+  # every object so it cannot be collected while Rust still holds a handle.
+  class HandleMap(T)
+    def initialize
+      @mutex = Mutex.new
+      @objects = Hash(UInt64, NamedTuple(object: T, refcount: Int32)).new
+      @next = Atomic(UInt64).new(1_u64)
+    end
+
+    def size : Int32
+      @mutex.synchronize { @objects.size }
+    end
+
+    # Store `object` and transfer one reference to the caller (usually Rust).
+    def insert(object : T) : UInt64
+      handle = @next.add(2_u64)
+      @mutex.synchronize { @objects[handle] = {object: object, refcount: 1} }
+      handle
+    end
+
+    def get(handle : UInt64) : T
+      entry = @mutex.synchronize { @objects[handle]? }
+      entry ? entry[:object] : raise UnknownHandleError.new(handle)
+    end
+
+    # Increment the reference count, mirroring `Arc::clone` on the Rust side.
+    def clone(handle : UInt64) : UInt64
+      @mutex.synchronize do
+        entry = @objects[handle]?
+        raise UnknownHandleError.new(handle) unless entry
+        @objects[handle] = {object: entry[:object], refcount: entry[:refcount] + 1}
+      end
+      handle
+    end
+
+    # Drop one reference, removing the object when the last one goes away.
+    def free(handle : UInt64) : Nil
+      @mutex.synchronize do
+        entry = @objects[handle]?
+        next unless entry
+        if entry[:refcount] <= 1
+          @objects.delete(handle)
+        else
+          @objects[handle] = {object: entry[:object], refcount: entry[:refcount] - 1}
+        end
+      end
+    end
+  end
+
   # Used by async bindings when a Rust future is cancelled.
   class CancelledError < Exception
   end

@@ -28,7 +28,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Objects `Arc<T>` | opaque u64 handle, clone/free | `general/objects.rs` | done | objects |
 | Constructors / methods | handle arg first, clone per call | same | done | objects |
 | Display/Debug/Eq/Hash traits | `uniffi_trait_methods` | `general/uniffi_traits.rs` | Display/Debug done | objects |
-| Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | todo | – |
+| Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | done | callbacks |
 | Foreign traits | `with_foreign` interfaces | same | todo | – |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | todo | – |
 | Custom types | builtin + into/from custom | `general/records.rs` | todo | – |
@@ -44,6 +44,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | coverall | `fixtures/coverall` | records, enums, objects, timestamps | todo (objects now supported) |
 | objects | `fixtures/objects` | objects, Arc args/returns, traits, GC | green |
 | types | `fixtures/types` | records, enums, compounds, timestamp/duration | green |
+| callbacks | `fixtures/callbacks` | callback interfaces, error propagation | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |
