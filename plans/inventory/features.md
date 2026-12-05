@@ -58,6 +58,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | error-objects | `fixtures/error-objects` | `Result<_, Arc<Object>>` and `Result<_, Object>` errors | green |
 | keywords | `fixtures/keywords` (upstream) | keyword escaping in every position | green |
 | enum-types | `fixtures/enum-types` (upstream) | explicit/negative/large discriminants, object/record/boxed variants, Eq objects | green |
+| type-limits | `fixtures/type-limits` (upstream) | numeric bounds, NaN/inf, strings, bytes | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |
