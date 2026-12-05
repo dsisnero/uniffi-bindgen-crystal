@@ -58,6 +58,22 @@ pub async fn call_async_nothing(answerer: std::sync::Arc<dyn AsyncAnswerer>, val
     answerer.nothing(value).await
 }
 
+/// Abort a Rust future that is awaiting a Crystal method, exercising the
+/// `ForeignFutureDroppedCallbackStruct` cancellation path.
+#[uniffi::export]
+pub async fn cancel_nothing(answerer: std::sync::Arc<dyn AsyncAnswerer>, delay_ms: u32) -> bool {
+    use futures::future::{AbortHandle, Abortable};
+
+    let (abort_handle, registration) = AbortHandle::new_pair();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        abort_handle.abort();
+    });
+
+    let future = Abortable::new(answerer.nothing(delay_ms), registration);
+    future.await.is_err()
+}
+
 #[uniffi::export]
 pub async fn call_async_failing(
     answerer: std::sync::Arc<dyn AsyncAnswerer>,

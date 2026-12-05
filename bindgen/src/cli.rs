@@ -90,6 +90,9 @@ pub struct StandardArgs {
     pub crate_filter: Option<String>,
 
     /// Path to an optional uniffi config file.
+    ///
+    /// Accepts either `[bindings.crystal]` overrides or upstream's global
+    /// `[defaults]` / `[crates.*]` / `[crate-roots]` format.
     #[clap(long, short)]
     pub config: Option<Utf8PathBuf>,
 

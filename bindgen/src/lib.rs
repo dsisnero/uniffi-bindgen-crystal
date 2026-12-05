@@ -56,14 +56,19 @@ pub fn load_initial_root(args: &StandardArgs) -> Result<initial::Root> {
         features: args.features.clone(),
     })?;
 
-    let global_config = if let Some(path) = &args.config {
-        let (config, crate_roots_layer) = GlobalConfig::from_file(path)?;
-        if let Some(layer) = crate_roots_layer {
-            paths.add_layer(layer);
+    // `--config` is used for two shapes:
+    //   - `[bindings.crystal]` overrides (our Config), and
+    //   - upstream's global config (`[defaults]`, `[crates.*]`, `[crate-roots]`).
+    // Only hand the latter to `GlobalConfig` so flat files don't emit a warning.
+    let global_config = match &args.config {
+        Some(path) if is_global_config(path)? => {
+            let (config, crate_roots_layer) = GlobalConfig::from_file(path)?;
+            if let Some(layer) = crate_roots_layer {
+                paths.add_layer(layer);
+            }
+            config
         }
-        config
-    } else {
-        GlobalConfig::default()
+        _ => GlobalConfig::default(),
     };
 
     let source = args.source_path()?;
@@ -72,6 +77,16 @@ pub fn load_initial_root(args: &StandardArgs) -> Result<initial::Root> {
         .load_metadata(source)
         .with_context(|| format!("loading metadata from '{source}'"))?;
     loader.load_pipeline_initial_root(source, metadata)
+}
+
+fn is_global_config(path: &camino::Utf8Path) -> Result<bool> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading config file '{path}'"))?;
+    let value: toml::Value =
+        toml::from_str(&text).with_context(|| format!("parsing config file '{path}'"))?;
+    Ok(value.get("defaults").is_some()
+        || value.get("crates").is_some()
+        || value.get("crate-roots").is_some())
 }
 
 pub fn load_general_root(args: &StandardArgs) -> Result<pipeline::Root> {

@@ -13,3 +13,4 @@ name = "uniffi_async_callbacks"
 uniffi = { workspace = true }
 thiserror = "2"
 async-trait = "0.1"
+futures = "0.3"

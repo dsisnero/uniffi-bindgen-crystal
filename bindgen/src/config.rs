@@ -5,7 +5,11 @@ use camino::Utf8Path;
 use serde::{Deserialize, Serialize};
 
 /// Crystal bindings configuration.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// Crystal module name for a namespace. Defaults to the UpperCamelCase
@@ -15,8 +19,24 @@ pub struct Config {
     pub cdylib_name: Option<String>,
     /// Skip emitting contract-version and checksum verification.
     pub omit_checksums: bool,
+    /// Emit `uniffi_runtime.cr` next to the bindings (default). Set to false to
+    /// `require "uniffi-bindgen-crystal"` from the shard instead.
+    #[serde(default = "default_true")]
+    pub standalone: bool,
     /// Crystal mappings for UniFFI custom types.
     pub custom_types: crate::pipeline::types::CustomTypes,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            module_name: None,
+            cdylib_name: None,
+            omit_checksums: false,
+            standalone: true,
+            custom_types: Default::default(),
+        }
+    }
 }
 
 impl Config {
@@ -61,6 +81,40 @@ impl Config {
             self.cdylib_name = other.cdylib_name;
         }
         self.omit_checksums |= other.omit_checksums;
+        self.standalone &= other.standalone;
         self.custom_types.extend(other.custom_types);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> Config {
+        let value: toml::Value = toml::from_str(text).unwrap();
+        Config::from_value(&value)
+    }
+
+    #[test]
+    fn standalone_defaults_to_true() {
+        assert!(Config::default().standalone);
+        assert!(parse("").standalone);
+        assert!(parse("[bindings.crystal]\nmodule_name = \"X\"").standalone);
+    }
+
+    #[test]
+    fn parses_standalone_false() {
+        assert!(!parse("[bindings.crystal]\nstandalone = false").standalone);
+    }
+
+    #[test]
+    fn crate_config_overlays_cli_config() {
+        let base = parse("[bindings.crystal]\nstandalone = false\nmodule_name = \"Base\"");
+        let merged = base.for_namespace(Some(
+            "[bindings.crystal]\nmodule_name = \"Crate\"\ncustom_types.Foo.type_name = \"Foo\"",
+        ));
+        assert!(!merged.standalone, "explicit false must not be overwritten");
+        assert_eq!(merged.module_name.as_deref(), Some("Crate"));
+        assert!(merged.custom_types.contains_key("Foo"));
     }
 }

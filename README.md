@@ -1,5 +1,7 @@
 # uniffi-bindgen-crystal
 
+[![CI](https://github.com/dsisnero/uniffi-bindgen-crystal/actions/workflows/ci.yml/badge.svg)](https://github.com/dsisnero/uniffi-bindgen-crystal/actions/workflows/ci.yml)
+
 Generate idiomatic Crystal bindings for Rust libraries that expose a
 [UniFFI](https://mozilla.github.io/uniffi-rs/) interface.
 
@@ -31,8 +33,14 @@ cargo run -p uniffi-bindgen-crystal -- generate \
 CRYSTAL_LIBRARY_PATH=target/debug crystal run out/try.cr
 ```
 
-`--config` reads `[bindings.crystal]` overrides; a crate-level `uniffi.toml`
-next to the Rust crate is discovered automatically.
+`--config` reads `[bindings.crystal]` overrides (or upstream's global config
+format); a crate-level `uniffi.toml` next to the Rust crate is discovered
+automatically.
+
+By default each output directory is self-contained: it includes
+`uniffi_runtime.cr`. Set `standalone = false` in `[bindings.crystal]` to omit
+the runtime and emit `require "uniffi-bindgen-crystal"` instead, so several
+generated crates can share the runtime shard.
 
 `--crate <name>` limits generation to one crate in the library, and
 `--config uniffi.toml` reads `[bindings.crystal]` settings.

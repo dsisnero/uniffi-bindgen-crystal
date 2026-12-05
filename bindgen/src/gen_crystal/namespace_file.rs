@@ -26,7 +26,7 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
     writeln!(out, "#").unwrap();
     writeln!(out, "# Namespace: {}.", ns.name).unwrap();
     writeln!(out, "# Link:      {}.", ctx.link_name()).unwrap();
-    writeln!(out, "require \"./uniffi_runtime\"").unwrap();
+    writeln!(out, "{}", ctx.runtime_require()).unwrap();
     writeln!(out, "require \"./lib_{}\"", ctx.file_stem()).unwrap();
     let mut external: Vec<String> = ns
         .type_definitions

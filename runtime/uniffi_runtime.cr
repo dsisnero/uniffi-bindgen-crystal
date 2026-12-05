@@ -268,6 +268,10 @@ module UniFFI
       @next = Atomic(UInt64).new(0_u64)
     end
 
+    def size : Int32
+      @mutex.synchronize { @states.size }
+    end
+
     def register(completer : Void*, callback_data : UInt64) : UInt64
       handle = @next.add(2_u64) + 2_u64
       @mutex.synchronize { @states[handle] = State.new(completer, callback_data) }

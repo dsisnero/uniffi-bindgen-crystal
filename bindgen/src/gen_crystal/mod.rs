@@ -32,13 +32,21 @@ pub fn generate(
         root.namespaces.retain(|_, ns| ns.crate_name == filter);
     }
     std::fs::create_dir_all(out_dir)?;
-    runtime::write(out_dir)?;
-    for ns in root.namespaces.values() {
-        let namespace_config = config.for_namespace(ns.config_toml.as_deref());
+    let namespace_configs: Vec<Config> = root
+        .namespaces
+        .values()
+        .map(|ns| config.for_namespace(ns.config_toml.as_deref()))
+        .collect();
+    let standalone = namespace_configs.iter().all(|config| config.standalone);
+    if standalone {
+        runtime::write(out_dir)?;
+    }
+    for (ns, namespace_config) in root.namespaces.values().zip(namespace_configs.iter()) {
         let ctx = Context {
             root: &root,
             namespace: ns,
-            config: &namespace_config,
+            config: namespace_config,
+            standalone,
             emitted_converters: RefCell::new(HashSet::new()),
         };
         lib_file::write(&ctx, out_dir)?;
@@ -51,6 +59,8 @@ pub struct Context<'a> {
     pub root: &'a Root,
     pub namespace: &'a pipeline::Namespace,
     pub config: &'a Config,
+    /// Emit `uniffi_runtime.cr` (true) or require the shard (false).
+    pub standalone: bool,
     /// Converters already emitted for this namespace, to dedupe compound types.
     pub emitted_converters: RefCell<HashSet<String>>,
 }
@@ -89,6 +99,15 @@ impl Context<'_> {
                 }
                 _ => None,
             })
+    }
+
+    /// `require` line for the shared runtime.
+    pub fn runtime_require(&self) -> &'static str {
+        if self.standalone {
+            "require \"./uniffi_runtime\""
+        } else {
+            "require \"uniffi-bindgen-crystal\""
+        }
     }
 
     pub fn type_info(&self, ty: &pipeline::TypeNode) -> pipeline::types::TypeInfo {

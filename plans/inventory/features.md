@@ -32,7 +32,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | done | callbacks |
 | Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
-| Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | done | async-callbacks |
+| Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | done (incl. cancellation) | async-callbacks |
 | Custom types | builtin + into/from custom | `general/records.rs` | done | custom |
 | External types | converter from another namespace | `general/type_definitions_from_api.rs` | done | ext-two |
 | Docstrings | rendered as Crystal comments | `general/nodes.rs` | done for types | – |

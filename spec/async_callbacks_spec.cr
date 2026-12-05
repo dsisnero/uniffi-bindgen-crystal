@@ -18,6 +18,22 @@ class AsyncSpecAnswerer
   end
 end
 
+class SlowAsyncAnswerer
+  include UniffiAsyncCallbacks::AsyncAnswerer
+
+  def answer(value : UInt32) : String
+    "slow"
+  end
+
+  def fail(message : String) : UInt32
+    0_u32
+  end
+
+  def nothing(value : UInt32) : Nil
+    sleep 200.milliseconds
+  end
+end
+
 class AsyncExplodingAnswerer
   include UniffiAsyncCallbacks::AsyncAnswerer
 
@@ -81,5 +97,21 @@ describe "async foreign calls fixture" do
     # A leaked state would keep growing; two extra calls must not raise.
     UniffiAsyncCallbacks.call_async_answerer(AsyncSpecAnswerer.new, 2_u32)
     UniffiAsyncCallbacks.call_async_answerer(AsyncSpecAnswerer.new, 3_u32)
+  end
+
+  it "handles cancellation of a foreign future" do
+    baseline = UniFFI::ForeignFutures.instance.size
+    started = Time.instant
+
+    cancelled = UniffiAsyncCallbacks.cancel_nothing(SlowAsyncAnswerer.new, 200_u32)
+
+    cancelled.should be_true
+    (Time.instant - started).should be < 150.milliseconds
+    UniFFI::ForeignFutures.instance.size.should eq baseline
+
+    # The Crystal fiber keeps running; when it finishes, take() must find no
+    # state and skip the completion callback.
+    sleep 250.milliseconds
+    UniFFI::ForeignFutures.instance.size.should eq baseline
   end
 end
