@@ -38,6 +38,10 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Coverall (`fixtures/coverall`, upstream UDL + macros): dictionaries with
   object fields, data-carrying enums, flat/rich errors, `Arc<Self>` methods,
   fallible constructors, trait objects in both directions.
+- Performance: buffered types serialize into an `IO::Memory` and then copy once
+  into a Rust buffer; lifts are zero-copy (`IO::Memory` over the Rust slice).
+  String reads allocate once via `IO#read_string`. `benchmarks/converters.cr`
+  records the baseline.
 - Mutability: records are immutable by default (`getter`) and opt into setters
   through `[bindings.crystal] mutable_records`, matching upstream; validated by
   the upstream `mutable-records` fixture.
@@ -73,7 +77,9 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** performance/allocation review of the converters.
+**Next up:** optional optimization: compute serialized sizes and write directly
+into Rust buffers instead of allocating an `IO::Memory` and copying
+(`benchmarks/converters.cr` is the baseline).
 
 Evidence: 129 specs across arithmetic (11), objects (11), types (12), callbacks
 (8), futures (6), custom (4), UDL (6), coverall (16), external types (6), async

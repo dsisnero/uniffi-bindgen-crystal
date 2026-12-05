@@ -104,7 +104,7 @@ fn emit_builtin(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
             .unwrap();
             writeln!(
                 out,
-                "    def read(io : IO) : String\n      length = io.read_bytes(Int32, IO::ByteFormat::BigEndian)\n      bytes = Bytes.new(length)\n      io.read_fully(bytes)\n      String.new(bytes)\n    end"
+                "    def read(io : IO) : String\n      length = io.read_bytes(Int32, IO::ByteFormat::BigEndian)\n      io.read_string(length)\n    end"
             )
             .unwrap();
             writeln!(

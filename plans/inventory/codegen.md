@@ -60,6 +60,20 @@ buffer.
 Enum tags are the variant position, not the Rust `repr` discriminant; this
 matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
 
+## Performance notes
+
+- Lowering a buffered type allocates an `IO::Memory`, serializes, then calls
+  `rustbuffer_from_bytes`, which copies into Rust memory (one copy).
+- Lifting wraps the Rust slice in an `IO::Memory`; no copy, and the buffer is
+  freed in `ensure`.
+- Strings are read with `IO#read_string` (single allocation); byte sequences
+  allocate a `Bytes` of the exact length.
+- `Array(T).new(length)` uses the capacity overload, then pushes; maps/sets
+  grow as needed.
+- `benchmarks/converters.cr` tracks the call path; a future optimization is
+  computing allocation sizes and writing directly into `rustbuffer_alloc`
+  memory like the Kotlin/C# bindings do.
+
 ## Known compiler constraints
 
 - Crystal namespaced method calls use `.`, e.g. `UniFFI.panic_message(buf)`;

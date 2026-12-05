@@ -52,6 +52,18 @@ Generated files:
 - `lib_<namespace>.cr` – `lib` declarations for every Rust FFI symbol.
 - `<namespace>.cr` – public API, `FfiConverter` modules and call helpers.
 
+## Benchmarks
+
+Converter micro-benchmarks (run after `scripts/generate.sh`):
+
+```bash
+CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal run benchmarks/converters.cr
+```
+
+Typical local numbers (Apple silicon, debug build): numeric call ~7.3M ops/s,
+string round-trip ~1.0M ops/s, rich enum ~175K ops/s, object method ~800K
+ops/s, large mixed record ~11K ops/s.
+
 ## Documentation
 
 - [`docs/crystal_c_bindings.md`](docs/crystal_c_bindings.md) — Crystal ↔ C
