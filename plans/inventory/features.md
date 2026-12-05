@@ -60,6 +60,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | enum-types | `fixtures/enum-types` (upstream) | explicit/negative/large discriminants, object/record/boxed variants, Eq objects | green |
 | type-limits | `fixtures/type-limits` (upstream) | numeric bounds, NaN/inf, strings, bytes | green |
 | large-enum | `fixtures/large-enum` (upstream) | recursive enum with ~100 variants, builtin name shadowing | green |
+| struct-default-values | `fixtures/struct-default-values` (upstream) | non-trailing record defaults | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

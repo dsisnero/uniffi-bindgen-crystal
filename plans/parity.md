@@ -38,6 +38,8 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Coverall (`fixtures/coverall`, upstream UDL + macros): dictionaries with
   object fields, data-carrying enums, flat/rich errors, `Arc<Self>` methods,
   fallible constructors, trait objects in both directions.
+- Record defaults: non-trailing UDL defaults use a named-only initializer
+  (validated by the upstream `struct-default-values` fixture).
 - Shadowing: variant names can shadow both generated types and Crystal
   built-ins (`For::Return`, `Value::String`, `Value::Bool`); field types and
   `==` signatures are qualified accordingly. The upstream `large-enum` fixture
@@ -64,13 +66,13 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** performance/allocation review of the converters, then remaining
-upstream fixture subsets (`struct-default-values`, `mutable-records`).
+**Next up:** performance/allocation review of the converters, then
+`mutable-records` and docstring rendering.
 
-Evidence: 120 specs across arithmetic (11), objects (11), types (12), callbacks
+Evidence: 122 specs across arithmetic (11), objects (11), types (12), callbacks
 (8), futures (6), custom (4), UDL (6), coverall (16), external types (6), async
 foreign calls (8), chronological (10), object errors (3), keywords (6),
-enum types (7), type limits (4) and large enum (2).
+enum types (7), type limits (4), large enum (2) and struct defaults (2).
 
 ## Gates
 
@@ -81,7 +83,7 @@ enum types (7), type limits (4) and large enum (2).
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 120/120 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 122/122 green |
 
 ## Phase status
 
@@ -93,7 +95,7 @@ enum types (7), type limits (4) and large enum (2).
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
 | 6 | Async functions / Rust futures | done (free fns, methods, foreign futures) |
-| 7 | Full fixture suite, packaging, CI matrix | fixtures: 15; packaging: `standalone` option; CI: ubuntu+macos matrix |
+| 7 | Full fixture suite, packaging, CI matrix | fixtures: 16; packaging: `standalone` option; CI: ubuntu+macos matrix |
 
 ## Inventory pointers
 
