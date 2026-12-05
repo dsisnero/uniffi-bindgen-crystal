@@ -123,22 +123,32 @@ fn crystal_type_shadowed(
     custom: &CustomTypes,
     shadowed: &[String],
 ) -> String {
+    // A variant class named `String`, `Bool`, `Array`, ... shadows the
+    // top-level constant inside that class, so qualify it with `::`.
+    let scoped = |name: &str| {
+        if shadowed.iter().any(|shadow| shadow == name) {
+            format!("::{name}")
+        } else {
+            name.to_string()
+        }
+    };
+
     match ty {
-        Type::UInt8 => "UInt8".into(),
-        Type::Int8 => "Int8".into(),
-        Type::UInt16 => "UInt16".into(),
-        Type::Int16 => "Int16".into(),
-        Type::UInt32 => "UInt32".into(),
-        Type::Int32 => "Int32".into(),
-        Type::UInt64 => "UInt64".into(),
-        Type::Int64 => "Int64".into(),
-        Type::Float32 => "Float32".into(),
-        Type::Float64 => "Float64".into(),
-        Type::Boolean => "Bool".into(),
-        Type::String => "String".into(),
-        Type::Bytes => "Bytes".into(),
-        Type::Timestamp => "Time".into(),
-        Type::Duration => "Time::Span".into(),
+        Type::UInt8 => scoped("UInt8"),
+        Type::Int8 => scoped("Int8"),
+        Type::UInt16 => scoped("UInt16"),
+        Type::Int16 => scoped("Int16"),
+        Type::UInt32 => scoped("UInt32"),
+        Type::Int32 => scoped("Int32"),
+        Type::UInt64 => scoped("UInt64"),
+        Type::Int64 => scoped("Int64"),
+        Type::Float32 => scoped("Float32"),
+        Type::Float64 => scoped("Float64"),
+        Type::Boolean => scoped("Bool"),
+        Type::String => scoped("String"),
+        Type::Bytes => scoped("Bytes"),
+        Type::Timestamp => scoped("Time"),
+        Type::Duration => format!("{}::Span", scoped("Time")),
         Type::Optional { inner_type } => {
             format!(
                 "{}?",

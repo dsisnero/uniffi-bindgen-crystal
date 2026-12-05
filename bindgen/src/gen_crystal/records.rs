@@ -130,7 +130,7 @@ fn emit_value_semantics(
             .collect::<Vec<_>>()
             .join(" && ")
     };
-    writeln!(out, "    def ==(other : self) : Bool").unwrap();
+    writeln!(out, "    def ==(other : self) : ::Bool").unwrap();
     writeln!(out, "      {comparison}").unwrap();
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
@@ -341,7 +341,7 @@ fn emit_variant(
 
     if flat_error {
         writeln!(out).unwrap();
-        writeln!(out, "      def ==(other : self) : Bool").unwrap();
+        writeln!(out, "      def ==(other : self) : ::Bool").unwrap();
         writeln!(out, "        message == other.message").unwrap();
         writeln!(out, "      end").unwrap();
         writeln!(out).unwrap();
@@ -364,7 +364,7 @@ fn emit_variant(
             .join(" && ")
     };
     writeln!(out).unwrap();
-    writeln!(out, "      def ==(other : self) : Bool").unwrap();
+    writeln!(out, "      def ==(other : self) : ::Bool").unwrap();
     writeln!(out, "        {comparison}").unwrap();
     writeln!(out, "      end").unwrap();
     writeln!(out).unwrap();

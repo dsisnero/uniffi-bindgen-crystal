@@ -69,6 +69,9 @@ matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
 - Enum variant classes nest inside the enum class. A variant whose name equals
   a field type (`For::Return` with a `Return` field) shadows that type, so
   variant field types are qualified with the namespace module when shadowed.
+  Built-in names are qualified with `::` (`LargeEnum::Value::String` with a
+  `String` field emits `::String`); the same applies to `Bool` in generated
+  `==` signatures.
 - `Time::Span` uses `total_nanoseconds` to avoid float precision loss when
   serializing. This limits durations to `i64` nanoseconds (~292 years), while
   Rust `Duration` is `u64` seconds; out-of-range durations are not representable.
