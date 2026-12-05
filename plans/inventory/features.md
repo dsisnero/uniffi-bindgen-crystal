@@ -22,6 +22,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Flat enums | i32 1-indexed discriminant, buffer | `uniffi_macros/src/enum_.rs` | done | types |
 | Data-carrying enums | i32 tag + variant fields | same | done | types |
 | Error enums | i32 tag + fields, `RustCallStatus.code == 1` | same | done | arithmetic, coverall |
+| Object/trait errors | u64 handle serialized into the error buffer | `LowerError` / `lower_into_rust_buffer` | objects done; trait error untested (no fixture) | error-objects |
 | Flat errors | message string on lift, tag-only on lower | `uniffi_macros/src/error.rs` | done | coverall |
 | Panic propagation | `code == 2`, UTF-8 payload | `Helpers.*` | done | arithmetic |
 | Contract version | `ffi_<ns>_uniffi_contract_version` | `general/checksums.rs` | done | implicit |
@@ -54,6 +55,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | ext-two | `fixtures/ext-two` | records, objects, enums and traits defined in `ext-one` used across namespaces | green |
 | async-callbacks | `fixtures/async-callbacks` | async foreign trait methods, errors, cancellation | green |
 | time | `fixtures/time` (upstream) | pre-epoch timestamps, duration diff/overflow | green |
+| error-objects | `fixtures/error-objects` | `Result<_, Arc<Object>>` and `Result<_, Object>` errors | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

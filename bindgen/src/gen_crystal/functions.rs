@@ -366,6 +366,21 @@ pub fn arg_suffix(callable: &Callable, ctx: &Context<'_>) -> String {
     }
 }
 
+/// Lower an exception into the `RustCallStatus.error_buf` payload.
+///
+/// Enum errors serialize themselves; object and trait errors are a handle
+/// packed into a buffer (`LowerError` = `lower_into_rust_buffer` on the Rust
+/// side).
+pub fn lower_error_expr(ctx: &Context<'_>, ty: &TypeNode, expr: &str) -> String {
+    let info = ctx.type_info(ty);
+    match &ty.ty {
+        Type::Interface { .. } | Type::CallbackInterface { .. } => {
+            format!("{}.lower_error({expr})", info.converter)
+        }
+        _ => format!("{}.lower({expr})", info.converter),
+    }
+}
+
 pub fn return_type_name(ctx: &Context<'_>, callable: &Callable) -> String {
     match &callable.return_type.ty {
         Some(ty) => ctx.type_info(ty).ty,

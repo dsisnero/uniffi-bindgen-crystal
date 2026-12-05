@@ -13,7 +13,8 @@ Generate idiomatic Crystal bindings for Rust libraries that expose a
 
 ## Status
 
-Supported: primitives, strings, bytes, records, enums, errors (rich and flat),
+Supported: primitives, strings, bytes, records, enums, errors (rich, flat and
+object errors),
 objects (`Arc<T>`), callback interfaces, trait interfaces, async functions and
 async foreign calls,
 custom types, UDL and proc-macro interfaces, defaults and contract/checksum

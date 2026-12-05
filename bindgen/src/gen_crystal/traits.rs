@@ -23,8 +23,6 @@ pub fn emit_trait_interface(out: &mut String, ctx: &Context<'_>, interface: &Int
     let name = type_name(&interface.name);
     let reference = format!("{name}Ref");
     let dispatch = format!("{name}Vtable");
-    let canonical = &interface.self_type.canonical_name;
-    let has_vtable = interface.vtable.is_some();
 
     callbacks::emit_interface_module(
         out,
@@ -41,9 +39,7 @@ pub fn emit_trait_interface(out: &mut String, ctx: &Context<'_>, interface: &Int
         callbacks::emit_dispatch_module(out, ctx, vtable, &name, &dispatch);
     }
 
-    emit_converter(
-        out, ctx, &name, &reference, &dispatch, canonical, has_vtable,
-    );
+    emit_converter(out, ctx, interface, &reference, &dispatch);
 }
 
 fn emit_reference_class(
@@ -58,8 +54,13 @@ fn emit_reference_class(
     let free_fn = interface.ffi_func_free.0.clone();
     let lib = ctx.lib_name();
 
+    let is_error = interface.self_type.is_used_as_error;
     writeln!(out, "  # Rust implementation of the `{name}` trait.").unwrap();
-    writeln!(out, "  class {reference}").unwrap();
+    if is_error {
+        writeln!(out, "  class {reference} < Exception").unwrap();
+    } else {
+        writeln!(out, "  class {reference}").unwrap();
+    }
     writeln!(out, "    include {name}").unwrap();
     writeln!(out, "    @handle : UniFFI::Handle").unwrap();
     writeln!(out, "    @closed = Atomic(Bool).new(false)").unwrap();
@@ -188,12 +189,14 @@ fn emit_reference_class(
 fn emit_converter(
     out: &mut String,
     ctx: &Context<'_>,
-    name: &str,
+    interface: &Interface,
     reference: &str,
     dispatch: &str,
-    canonical: &str,
-    has_vtable: bool,
 ) {
+    let name = &type_name(&interface.name);
+    let canonical = &interface.self_type.canonical_name;
+    let has_vtable = interface.vtable.is_some();
+    let is_error = interface.self_type.is_used_as_error;
     if ctx.converter_emitted(canonical) {
         return;
     }
@@ -231,6 +234,18 @@ fn emit_converter(
         "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
+    if is_error {
+        writeln!(
+            out,
+            "    # Rust serializes trait-object errors as a handle inside a RustBuffer.\n    def lift_exception(buf : UniFFI::RustBuffer) : Exception\n      {reference}.wrap(UniFFI::Handle.new(Ffi.lift(buf) {{ |io| io.read_bytes(UInt64, IO::ByteFormat::BigEndian) }}))\n    end"
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "    def lower_error(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| io.write_bytes(lower(value), IO::ByteFormat::BigEndian) }}\n    end"
+        )
+        .unwrap();
+    }
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
     ctx.mark_converter(canonical);

@@ -25,6 +25,9 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Trait interfaces: Rust implementations exposed as `...Ref` classes that
   implement the generated module, Crystal implementations passed to Rust
   through the same vtable machinery as callbacks (both directions tested).
+- Error object types (`Result<_, Arc<Object>>`) are raised as Crystal
+  `Exception` subclasses that keep their Rust methods; trait-object errors are
+  generated the same way but have no fixture yet.
 - Custom types: configured through `[bindings.crystal.custom_types]`
   (`type_name`, `into_custom`, `from_custom`), including nested in records and
   options; crate-level `uniffi.toml` is discovered through cargo metadata.
@@ -51,9 +54,9 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 **Next up:** performance/allocation review of the converters, then remaining
 upstream fixture subsets (`error-types`, `keywords`, `large-enum`).
 
-Evidence: 98 specs across arithmetic (11), objects (11), types (12), callbacks
+Evidence: 101 specs across arithmetic (11), objects (11), types (12), callbacks
 (8), futures (6), custom (4), UDL (6), coverall (16), external types (6), async
-foreign calls (8) and chronological (10).
+foreign calls (8), chronological (10) and object errors (3).
 
 ## Gates
 
@@ -64,7 +67,7 @@ foreign calls (8) and chronological (10).
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 98/98 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 101/101 green |
 
 ## Phase status
 
@@ -76,7 +79,7 @@ foreign calls (8) and chronological (10).
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
 | 6 | Async functions / Rust futures | done (free fns, methods, foreign futures) |
-| 7 | Full fixture suite, packaging, CI matrix | fixtures: 10; packaging: `standalone` option; CI: ubuntu+macos matrix |
+| 7 | Full fixture suite, packaging, CI matrix | fixtures: 11; packaging: `standalone` option; CI: ubuntu+macos matrix |
 
 ## Inventory pointers
 

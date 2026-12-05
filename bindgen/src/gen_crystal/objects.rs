@@ -15,8 +15,13 @@ pub fn emit_object(out: &mut String, ctx: &Context<'_>, interface: &Interface) {
     let free_fn = interface.ffi_func_free.0.clone();
     let lib = ctx.lib_name();
 
+    let is_error = interface.self_type.is_used_as_error;
     emit_doc(out, "  ", &interface.docstring);
-    writeln!(out, "  class {name}").unwrap();
+    if is_error {
+        writeln!(out, "  class {name} < Exception").unwrap();
+    } else {
+        writeln!(out, "  class {name}").unwrap();
+    }
     writeln!(out, "    @handle : UniFFI::Handle").unwrap();
     writeln!(out, "    @closed = Atomic(Bool).new(false)").unwrap();
     writeln!(out).unwrap();
@@ -208,6 +213,18 @@ fn emit_object_converter(out: &mut String, ctx: &Context<'_>, interface: &Interf
         "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(value.clone_handle.value, IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
+    if interface.self_type.is_used_as_error {
+        writeln!(
+            out,
+            "    # Rust serializes object errors as a handle inside a RustBuffer.\n    def lift_exception(buf : UniFFI::RustBuffer) : Exception\n      lift(Ffi.lift(buf) {{ |io| io.read_bytes(UInt64, IO::ByteFormat::BigEndian) }})\n    end"
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "    def lower_error(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| io.write_bytes(lower(value), IO::ByteFormat::BigEndian) }}\n    end"
+        )
+        .unwrap();
+    }
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
     ctx.mark_converter(canonical);
