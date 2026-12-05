@@ -98,7 +98,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 scripts/generate.sh
 crystal tool format --check src spec
-CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec
+scripts/spec.sh
 ```
 
 `scripts/check.sh` runs all of them.

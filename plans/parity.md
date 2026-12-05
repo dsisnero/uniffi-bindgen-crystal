@@ -73,7 +73,7 @@ for the CLI and the `standalone = false` runtime shard, and
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 159/159 green |
+| Crystal specs | `scripts/spec.sh` | 159/159 green |
 
 `scripts/check.sh` runs all of them.
 

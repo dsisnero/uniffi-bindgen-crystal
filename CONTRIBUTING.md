@@ -37,7 +37,7 @@ To iterate on a single area:
 ```bash
 cargo test --workspace
 scripts/generate.sh arithmetic
-CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec spec/arithmetic_spec.cr
+scripts/spec.sh spec/arithmetic_spec.cr
 ```
 
 `cargo run -p uniffi-bindgen-crystal -- inspect target/debug/libuniffi_arithmetic.dylib`
@@ -74,7 +74,7 @@ than generating broken Crystal.
 | `spec/generated/` | regenerated bindings (not committed) |
 | `fixtures/` | Rust crates that exercise the generator |
 | `benchmarks/` | converter and call-path micro-benchmarks |
-| `scripts/` | `generate.sh` and `check.sh` |
+| `scripts/` | `generate.sh`, `check.sh` and `spec.sh` |
 | `plans/` | parity status, fixtures and codegen inventory |
 | `docs/` | configuration, release, resuming and Crystal/C interop notes |
 

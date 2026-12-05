@@ -172,6 +172,7 @@ measurements.
 
 ```sh
 scripts/generate.sh   # build fixtures + regenerate spec/generated
+scripts/spec.sh       # run the Crystal specs against the fixtures
 scripts/check.sh      # cargo fmt/test/clippy + crystal format/spec
 ```
 

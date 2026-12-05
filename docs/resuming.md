@@ -18,10 +18,10 @@ cargo run -p uniffi-bindgen-crystal -- inspect target/debug/libuniffi_arithmetic
 
 # Regenerate + run only Crystal specs
 scripts/generate.sh
-CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec
+scripts/spec.sh
 
 # Run a single spec file
-CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec spec/arithmetic_spec.cr
+scripts/spec.sh spec/arithmetic_spec.cr
 ```
 
 Cold-start check (expect a clean tree and 159 specs):
