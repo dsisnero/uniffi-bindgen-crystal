@@ -406,6 +406,27 @@ fn emit_custom(out: &mut String, ctx: &Context<'_>, custom: &crate::pipeline::Cu
         builtin.converter
     )
     .unwrap();
+    if custom.self_type.is_used_as_error {
+        writeln!(
+            out,
+            "    # Errors use `lift_exception`/`lower_error`; delegate to the builtin\n    # error type and apply the configured conversion.\n    def lift_exception(buf : UniFFI::RustBuffer) : Exception\n      value = {}.lift_exception(buf)\n      {}\n    end",
+            builtin.converter,
+            into_expr("value")
+        )
+        .unwrap();
+        let lower_method = match &custom.builtin.ty {
+            crate::pipeline::Type::Interface { .. }
+            | crate::pipeline::Type::CallbackInterface { .. } => "lower_error",
+            _ => "lower",
+        };
+        writeln!(
+            out,
+            "    def lower_error(value : {ty}) : UniFFI::RustBuffer\n      builtin = {from}\n      {}.{lower_method}(builtin)\n    end",
+            builtin.converter,
+            from = from_expr("value")
+        )
+        .unwrap();
+    }
     finish(out, ctx, &custom.self_type);
 }
 

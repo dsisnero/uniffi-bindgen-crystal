@@ -22,7 +22,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Flat enums | i32 1-indexed discriminant, buffer | `uniffi_macros/src/enum_.rs` | done | types |
 | Data-carrying enums | i32 tag + variant fields | same | done | types |
 | Error enums | i32 tag + fields, `RustCallStatus.code == 1` | same | done | arithmetic, coverall |
-| Object/trait errors | u64 handle serialized into the error buffer | `LowerError` / `lower_into_rust_buffer` | objects done; trait error untested (no fixture) | error-objects |
+| Object/trait errors | u64 handle serialized into the error buffer | `LowerError` / `lower_into_rust_buffer` | done (objects, traits, custom) | error-objects, error-types |
 | Flat errors | message string on lift, tag-only on lower | `uniffi_macros/src/error.rs` | done | coverall |
 | Panic propagation | `code == 2`, UTF-8 payload | `Helpers.*` | done | arithmetic |
 | Contract version | `ffi_<ns>_uniffi_contract_version` | `general/checksums.rs` | done | implicit |
@@ -34,7 +34,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
 | Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | done (incl. cancellation) | async-callbacks |
-| Custom types | builtin + into/from custom | `general/records.rs` | done | custom |
+| Custom types | builtin + into/from custom | `general/records.rs` | done (incl. custom error types) | custom, error-types |
 | External types | converter from another namespace | `general/type_definitions_from_api.rs` | done (records, objects, enums, traits) | ext-two |
 | Docstrings | rendered as Crystal comments | `general/nodes.rs` | done (all node kinds) | docstring |
 | Default values | literals + `Default(T)` | `general/default.rs` | done (records, arguments, enum variant fields; named-only fallback) | udl, struct-default-values, enum-types |
@@ -56,6 +56,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | async-callbacks | `fixtures/async-callbacks` | async foreign trait methods, errors, cancellation | green |
 | time | `fixtures/time` (upstream) | pre-epoch timestamps, duration diff/overflow | green |
 | error-objects | `fixtures/error-objects` | `Result<_, Arc<Object>>` and `Result<_, Object>` errors | green |
+| error-types | `fixtures/error-types` (upstream) | object, trait, async, proc-macro and custom errors | green |
 | keywords | `fixtures/keywords` (upstream) | keyword escaping in every position | green |
 | enum-types | `fixtures/enum-types` (upstream) | explicit/negative/large discriminants, object/record/boxed variants, Eq objects | green |
 | type-limits | `fixtures/type-limits` (upstream) | numeric bounds, NaN/inf, strings, bytes | green |
