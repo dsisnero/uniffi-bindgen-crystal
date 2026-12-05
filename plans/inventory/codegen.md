@@ -14,6 +14,15 @@ directory is a self-contained Crystal source tree.
 ## Naming
 
 - Namespace `my_crate` → module `MyCrate`, files `lib_my_crate.cr` / `my_crate.cr`.
+- `[bindings.crystal] module_name` renames the module (and `lib` constant) but
+  not the files; file names stay namespace-derived, matching upstream's
+  separate `file_name` option (which this generator does not implement yet).
+- `[bindings.crystal] cdylib_name` replaces the `@[Link(...)]` name.
+- `omit_checksums = true` skips both the `check_api_checksums` definition and
+  its call, leaving only the contract-version check.
+- `--crate <name>` matches the Rust crate name or namespace name (dashes are
+  normalized to underscores) and errors with the available names when nothing
+  matches.
 - Converter for canonical name `X` → `FfiConverterX` in the owning namespace.
 - User type names → `UpperCamelCase`; fields/methods → `snake_case`; keywords get
   a trailing `_`.

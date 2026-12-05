@@ -128,4 +128,59 @@ mod tests {
         assert_eq!(merged.module_name.as_deref(), Some("Crate"));
         assert!(merged.custom_types.contains_key("Foo"));
     }
+
+    #[test]
+    fn crate_config_overlay_merges_scalars_and_lists() {
+        let base = parse(
+            "[bindings.crystal]\nmodule_name = \"Base\"\ncdylib_name = \"base_lib\"\n\
+             mutable_records = [\"FromCli\"]",
+        );
+        let merged = base.for_namespace(Some(
+            "[bindings.crystal]\ncdylib_name = \"crate_lib\"\nomit_checksums = true\n\
+             mutable_records = [\"FromCrate\"]",
+        ));
+        // Unset crate-level keys keep the CLI value.
+        assert_eq!(merged.module_name.as_deref(), Some("Base"));
+        // Set crate-level keys win.
+        assert_eq!(merged.cdylib_name.as_deref(), Some("crate_lib"));
+        assert!(merged.omit_checksums);
+        assert!(merged.standalone, "standalone stays true unless disabled");
+        // Lists are additive so both sources match.
+        assert!(merged.is_mutable_record("FromCli", "FromCli"));
+        assert!(merged.is_mutable_record("FromCrate", "FromCrate"));
+    }
+
+    #[test]
+    fn for_namespace_ignores_missing_or_invalid_config() {
+        let base = parse("[bindings.crystal]\nmodule_name = \"Base\"");
+        assert_eq!(
+            base.for_namespace(None).module_name.as_deref(),
+            Some("Base")
+        );
+        assert_eq!(
+            base.for_namespace(Some("not = valid = toml"))
+                .module_name
+                .as_deref(),
+            Some("Base")
+        );
+    }
+
+    #[test]
+    fn mutable_records_match_name_and_orig_name() {
+        let config = parse("[bindings.crystal]\nmutable_records = [\"Renamed\", \"Original\"]");
+        assert!(config.is_mutable_record("Renamed", "Ignored"));
+        assert!(config.is_mutable_record("Other", "Original"));
+        assert!(!config.is_mutable_record("Other", "Ignored"));
+    }
+
+    #[test]
+    fn parses_link_and_checksum_overrides() {
+        let config = parse(
+            "[bindings.crystal]\ncdylib_name = \"my_cdylib\"\nomit_checksums = true\n\
+             module_name = \"CustomModule\"",
+        );
+        assert_eq!(config.cdylib_name.as_deref(), Some("my_cdylib"));
+        assert!(config.omit_checksums);
+        assert_eq!(config.module_name.as_deref(), Some("CustomModule"));
+    }
 }
