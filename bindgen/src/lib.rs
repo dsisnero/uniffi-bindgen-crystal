@@ -93,8 +93,7 @@ pub fn load_general_root(args: &StandardArgs) -> Result<pipeline::Root> {
     let initial_root = load_initial_root(args)?;
     let mut root = pipeline::pipeline().execute(initial_root)?;
     if let Some(crate_filter) = args.crate_filter.as_deref() {
-        root.namespaces
-            .retain(|_, ns| ns.crate_name == crate_filter.replace('-', "_"));
+        pipeline::filter_namespaces(&mut root, crate_filter)?;
     }
     Ok(root)
 }

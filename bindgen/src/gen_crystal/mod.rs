@@ -28,8 +28,7 @@ pub fn generate(
 ) -> Result<()> {
     let mut root = pipeline::pipeline().execute(initial_root)?;
     if let Some(filter) = crate_filter {
-        let filter = filter.replace('-', "_");
-        root.namespaces.retain(|_, ns| ns.crate_name == filter);
+        pipeline::filter_namespaces(&mut root, filter)?;
     }
     std::fs::create_dir_all(out_dir)?;
     let namespace_configs: Vec<Config> = root

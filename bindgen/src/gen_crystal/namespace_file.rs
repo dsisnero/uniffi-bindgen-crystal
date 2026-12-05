@@ -222,6 +222,10 @@ fn emit_contract_version(out: &mut String, ctx: &Context<'_>) {
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
 
+    if ctx.config.omit_checksums {
+        return;
+    }
+
     writeln!(out, "  def self.check_api_checksums : Nil").unwrap();
     for checksum in &ns.checksums {
         writeln!(
