@@ -378,15 +378,24 @@ fn emit_union_enum(
             name,
             variant,
             index,
-            is_error,
-            flat_error,
-            traits.eq_eq.is_none(),
-            traits.hash_hash.is_none(),
+            VariantFlags {
+                is_error,
+                flat_error,
+                emit_field_eq: traits.eq_eq.is_none(),
+                emit_field_hash: traits.hash_hash.is_none(),
+            },
         );
     }
     emit_value_trait_methods(out, ctx, &enumeration.self_type, name, traits, "    ");
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
+}
+
+struct VariantFlags {
+    is_error: bool,
+    flat_error: bool,
+    emit_field_eq: bool,
+    emit_field_hash: bool,
 }
 
 fn emit_variant(
@@ -395,11 +404,14 @@ fn emit_variant(
     parent: &str,
     variant: &Variant,
     _index: usize,
-    is_error: bool,
-    flat_error: bool,
-    emit_field_eq: bool,
-    emit_field_hash: bool,
+    flags: VariantFlags,
 ) {
+    let VariantFlags {
+        is_error,
+        flat_error,
+        emit_field_eq,
+        emit_field_hash,
+    } = flags;
     let variant_name = variant_name(&variant.name);
     emit_doc(out, "    ", &variant.docstring);
     writeln!(out, "    class {variant_name} < {parent}").unwrap();
