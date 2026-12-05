@@ -67,8 +67,21 @@ pub fn type_info(ty: &TypeNode, current: &str) -> TypeInfo {
 
 /// Resolve a type node, honouring custom-type configuration.
 pub fn type_info_with(ty: &TypeNode, current: &str, custom: &CustomTypes) -> TypeInfo {
+    type_info_shadowed(ty, current, custom, &[])
+}
+
+/// Resolve a type node inside a lexical scope that shadows some type names.
+///
+/// Enum variant classes nest inside the enum class, so a variant called
+/// `Return` with a field of type `Return` would otherwise resolve to itself.
+pub fn type_info_shadowed(
+    ty: &TypeNode,
+    current: &str,
+    custom: &CustomTypes,
+    shadowed: &[String],
+) -> TypeInfo {
     TypeInfo {
-        ty: crystal_type_with(&ty.ty, current, custom),
+        ty: crystal_type_shadowed(&ty.ty, current, custom, shadowed),
         converter: converter_name(&ty.canonical_name, owning_namespace(&ty.ty), current),
         ffi: ffi_type_name(&ty.ffi_type, current),
         is_buffer: matches!(ty.ffi_type, crate::pipeline::FfiType::RustBuffer(_)),
@@ -101,6 +114,15 @@ pub fn crystal_type(ty: &Type, current: &str) -> String {
 }
 
 fn crystal_type_with(ty: &Type, current: &str, custom: &CustomTypes) -> String {
+    crystal_type_shadowed(ty, current, custom, &[])
+}
+
+fn crystal_type_shadowed(
+    ty: &Type,
+    current: &str,
+    custom: &CustomTypes,
+    shadowed: &[String],
+) -> String {
     match ty {
         Type::UInt8 => "UInt8".into(),
         Type::Int8 => "Int8".into(),
@@ -118,23 +140,32 @@ fn crystal_type_with(ty: &Type, current: &str, custom: &CustomTypes) -> String {
         Type::Timestamp => "Time".into(),
         Type::Duration => "Time::Span".into(),
         Type::Optional { inner_type } => {
-            format!("{}?", crystal_type_with(inner_type, current, custom))
+            format!(
+                "{}?",
+                crystal_type_shadowed(inner_type, current, custom, shadowed)
+            )
         }
         Type::Sequence { inner_type } => {
-            format!("Array({})", crystal_type_with(inner_type, current, custom))
+            format!(
+                "Array({})",
+                crystal_type_shadowed(inner_type, current, custom, shadowed)
+            )
         }
         Type::Set { inner_type } => {
-            format!("Set({})", crystal_type_with(inner_type, current, custom))
+            format!(
+                "Set({})",
+                crystal_type_shadowed(inner_type, current, custom, shadowed)
+            )
         }
         Type::Map {
             key_type,
             value_type,
         } => format!(
             "Hash({}, {})",
-            crystal_type_with(key_type, current, custom),
-            crystal_type_with(value_type, current, custom)
+            crystal_type_shadowed(key_type, current, custom, shadowed),
+            crystal_type_shadowed(value_type, current, custom, shadowed)
         ),
-        Type::Box { inner_type } => crystal_type_with(inner_type, current, custom),
+        Type::Box { inner_type } => crystal_type_shadowed(inner_type, current, custom, shadowed),
         Type::Record {
             namespace, name, ..
         }
@@ -146,12 +177,25 @@ fn crystal_type_with(ty: &Type, current: &str, custom: &CustomTypes) -> String {
         }
         | Type::CallbackInterface {
             namespace, name, ..
-        } => user_type_name(namespace, name, current),
+        } => user_type_name_shadowed(namespace, name, current, shadowed),
         Type::Custom { name, builtin, .. } => custom
             .get(name)
             .and_then(|config| config.type_name.clone())
-            .unwrap_or_else(|| crystal_type_with(builtin, current, custom)),
+            .unwrap_or_else(|| crystal_type_shadowed(builtin, current, custom, shadowed)),
     }
+}
+
+fn user_type_name_shadowed(
+    namespace: &str,
+    name: &str,
+    current: &str,
+    shadowed: &[String],
+) -> String {
+    let bare = type_name(name);
+    if shadowed.iter().any(|shadow| shadow == &bare) {
+        return format!("{}::{bare}", module_name(namespace));
+    }
+    user_type_name(namespace, name, current)
 }
 
 fn user_type_name(namespace: &str, name: &str, current: &str) -> String {

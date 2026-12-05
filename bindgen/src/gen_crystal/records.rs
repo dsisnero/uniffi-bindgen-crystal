@@ -257,6 +257,10 @@ fn emit_variant(
     let variant_name = variant_name(&variant.name);
     emit_doc(out, "    ", &variant.docstring);
     writeln!(out, "    class {variant_name} < {parent}").unwrap();
+    // Variant classes nest inside the enum class, so a variant named like
+    // another generated type shadows it (e.g. `For::Return` with a `Return`
+    // field). Qualify those field types with the namespace module.
+    let shadowed = vec![parent.to_string(), variant_name.clone()];
     let fields: Vec<(String, String)> = if flat_error {
         Vec::new()
     } else {
@@ -271,7 +275,14 @@ fn emit_variant(
                 } else {
                     name
                 };
-                (storage, ctx.type_info(&field.ty).ty)
+                let ty = crate::pipeline::types::type_info_shadowed(
+                    &field.ty,
+                    &ctx.namespace.name,
+                    &ctx.config.custom_types,
+                    &shadowed,
+                )
+                .ty;
+                (storage, ty)
             })
             .collect()
     };

@@ -56,6 +56,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | async-callbacks | `fixtures/async-callbacks` | async foreign trait methods, errors, cancellation | green |
 | time | `fixtures/time` (upstream) | pre-epoch timestamps, duration diff/overflow | green |
 | error-objects | `fixtures/error-objects` | `Result<_, Arc<Object>>` and `Result<_, Object>` errors | green |
+| keywords | `fixtures/keywords` (upstream) | keyword escaping in every position | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

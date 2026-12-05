@@ -1292,6 +1292,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-keywords"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-objects"
 version = "0.1.0"
 dependencies = [

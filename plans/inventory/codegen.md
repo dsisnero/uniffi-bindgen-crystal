@@ -66,6 +66,9 @@ matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
   `UniFFI::panic_message` is a constant lookup and does not parse.
 - `@[Extern]` is required for structs used in `lib` declarations.
 - Defaulted parameters must be trailing.
+- Enum variant classes nest inside the enum class. A variant whose name equals
+  a field type (`For::Return` with a `Return` field) shadows that type, so
+  variant field types are qualified with the namespace module when shadowed.
 - `Time::Span` uses `total_nanoseconds` to avoid float precision loss when
   serializing. This limits durations to `i64` nanoseconds (~292 years), while
   Rust `Duration` is `u64` seconds; out-of-range durations are not representable.
