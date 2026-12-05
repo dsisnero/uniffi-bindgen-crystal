@@ -463,13 +463,7 @@ fn emit_variant(
                 } else {
                     name
                 };
-                let ty = crate::pipeline::types::type_info_shadowed(
-                    &field.ty,
-                    &ctx.namespace.name,
-                    &ctx.config.custom_types,
-                    &shadowed,
-                )
-                .ty;
+                let ty = ctx.type_info_shadowed(&field.ty, &shadowed).ty;
                 (storage, ty)
             })
             .collect()

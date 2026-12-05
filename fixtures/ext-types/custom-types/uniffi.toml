@@ -1,0 +1,25 @@
+[bindings.crystal.custom_types.Guid]
+type_name = "Guid"
+into_custom = "Guid.new({})"
+from_custom = "{}.value"
+
+[bindings.crystal.custom_types.ANestedGuid]
+type_name = "ANestedGuid"
+into_custom = "ANestedGuid.new({})"
+from_custom = "{}.value"
+
+[bindings.crystal.custom_types.Ouid]
+type_name = "Ouid"
+into_custom = "Ouid.new({})"
+from_custom = "{}.value"
+
+[bindings.crystal.custom_types.Url]
+type_name = "URI"
+imports = ["uri"]
+into_custom = "URI.parse({})"
+from_custom = "{}.to_s"
+
+[bindings.crystal.custom_types.Handle]
+type_name = "Handle"
+into_custom = "Handle.new({})"
+from_custom = "{}.value"

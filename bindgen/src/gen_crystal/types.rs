@@ -431,7 +431,7 @@ fn emit_custom(out: &mut String, ctx: &Context<'_>, custom: &crate::pipeline::Cu
     }
     let builtin = ctx.type_info(&custom.builtin);
     let ty = ctx.type_info(&custom.self_type).ty;
-    let config = ctx.config.custom_types.get(&custom.name);
+    let config = ctx.custom_type_config(&custom.name);
     let into = config
         .and_then(|config| config.into_custom.clone())
         .unwrap_or_else(|| "{}".to_string());

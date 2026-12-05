@@ -37,6 +37,12 @@ pub fn generate(
         .map(|ns| config.for_namespace(ns.config_toml.as_deref()))
         .collect();
     let standalone = namespace_configs.iter().all(|config| config.standalone);
+    let custom_types = pipeline::types::CustomTypeRegistry::new(
+        root.namespaces
+            .values()
+            .zip(namespace_configs.iter())
+            .map(|(ns, config)| (ns.name.clone(), config.custom_types.clone())),
+    );
     if standalone {
         runtime::write(out_dir)?;
     }
@@ -45,6 +51,7 @@ pub fn generate(
             root: &root,
             namespace: ns,
             config: namespace_config,
+            custom_types: &custom_types,
             standalone,
             emitted_converters: RefCell::new(HashSet::new()),
         };
@@ -58,6 +65,8 @@ pub struct Context<'a> {
     pub root: &'a Root,
     pub namespace: &'a pipeline::Namespace,
     pub config: &'a Config,
+    /// Custom-type configuration for every namespace in the root.
+    pub custom_types: &'a pipeline::types::CustomTypeRegistry,
     /// Emit `uniffi_runtime.cr` (true) or require the shard (false).
     pub standalone: bool,
     /// Converters already emitted for this namespace, to dedupe compound types.
@@ -153,7 +162,7 @@ impl Context<'_> {
     }
 
     pub fn type_info(&self, ty: &pipeline::TypeNode) -> pipeline::types::TypeInfo {
-        pipeline::types::type_info_with(ty, &self.namespace.name, &self.config.custom_types)
+        pipeline::types::type_info_resolved(ty, &self.namespace.name, self.custom_types)
     }
 
     pub fn type_info_shadowed(
@@ -161,12 +170,31 @@ impl Context<'_> {
         ty: &pipeline::TypeNode,
         shadowed: &[String],
     ) -> pipeline::types::TypeInfo {
-        pipeline::types::type_info_shadowed(
-            ty,
-            &self.namespace.name,
-            &self.config.custom_types,
-            shadowed,
-        )
+        pipeline::types::type_info_shadowed(ty, &self.namespace.name, self.custom_types, shadowed)
+    }
+
+    /// Custom-type config declared for this namespace.
+    pub fn custom_type_config(&self, name: &str) -> Option<&pipeline::types::CustomTypeConfig> {
+        self.custom_types.get(&self.namespace.name, name)
+    }
+
+    /// `require` lines for the custom types this namespace declares or uses.
+    pub fn custom_type_imports(&self) -> Vec<String> {
+        let used: Vec<(String, String)> = self
+            .namespace
+            .type_definitions
+            .iter()
+            .filter_map(|definition| match definition {
+                pipeline::TypeDefinition::Custom(custom) => {
+                    Some((self.namespace.name.clone(), custom.name.clone()))
+                }
+                pipeline::TypeDefinition::External(external) => {
+                    Some((external.namespace.clone(), external.name.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        self.custom_types.imports_for(&used)
     }
 
     pub fn converter_emitted(&self, canonical_name: &str) -> bool {

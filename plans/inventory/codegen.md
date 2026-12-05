@@ -23,6 +23,15 @@ directory is a self-contained Crystal source tree.
 - `--crate <name>` matches the Rust crate name or namespace name (dashes are
   normalized to underscores) and errors with the available names when nothing
   matches.
+- External types are qualified by their *owning* namespace
+  (`UniffiOneNs::UniffiOneType`, `ExtTypesCustom::FfiConverterTypeGuid`), and
+  the namespace file requires `./<owner>`. A UDL namespace may differ from the
+  crate name; the IR carries the namespace name, so requires stay correct.
+- Custom-type config is looked up in the namespace that defines the type, not
+  the consumer. That keeps an external custom type's Crystal name
+  (`Guid`, `URI`, `Handle`) consistent across crates.
+- `[bindings.crystal.custom_types.<Name>] imports = ["uri"]` emits
+  `require "uri"` in every namespace file that declares or uses the type.
 - Converter for canonical name `X` → `FfiConverterX` in the owning namespace.
 - User type names → `UpperCamelCase`; fields/methods → `snake_case`; keywords get
   a trailing `_`.

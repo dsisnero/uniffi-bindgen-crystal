@@ -1,0 +1,63 @@
+namespace imported_types_lib {
+    CombinedType get_combined_type(optional CombinedType? value);
+
+    Url get_url(Url url);
+    sequence<Url> get_urls(sequence<Url> urls);
+    Url? get_maybe_url(Url? url);
+
+    UniffiOneType get_uniffi_one_type(UniffiOneType t);
+    sequence<UniffiOneType> get_uniffi_one_types(sequence<UniffiOneType> ts);
+    UniffiOneEnum get_uniffi_one_enum(UniffiOneEnum e);
+    UniffiOneInterface get_uniffi_one_interface();
+    UniffiOneProcMacroType get_uniffi_one_proc_macro_type(UniffiOneProcMacroType t);
+    UniffiOneUDLTrait? get_uniffi_one_udl_trait(UniffiOneUDLTrait? t);
+
+    Guid get_imported_guid(Guid guid);
+    Handle get_imported_handle(Handle handle);
+};
+
+// Types defined in the `uniffi-one` crate (namespace `uniffi_one_ns`).
+[External="uniffi_one"]
+typedef dictionary UniffiOneType;
+
+[External="uniffi_one"]
+typedef enum UniffiOneEnum;
+
+[External="uniffi_one"]
+typedef interface UniffiOneInterface;
+
+[External="uniffi_one"]
+typedef trait UniffiOneUDLTrait;
+
+[External="uniffi_one"]
+typedef dictionary UniffiOneProcMacroType;
+
+// Custom types defined in the `ext-types-custom` crate.
+[Custom="ext_types_custom"]
+typedef string Guid;
+
+[Custom="ext_types_custom"]
+typedef string Url;
+
+[Custom="ext_types_custom"]
+typedef i64 Handle;
+
+// A new type here to tie them together.
+dictionary CombinedType {
+    UniffiOneEnum uoe;
+    UniffiOneType uot;
+    sequence<UniffiOneType> uots;
+    UniffiOneType? maybe_uot;
+
+    Guid guid;
+    sequence<Guid> guids;
+    Guid? maybe_guid;
+
+    Url url;
+    sequence<Url> urls;
+    Url? maybe_url;
+
+    Handle handle;
+    sequence<Handle> handles;
+    Handle? maybe_handle;
+};

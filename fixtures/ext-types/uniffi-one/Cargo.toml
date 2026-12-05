@@ -1,0 +1,18 @@
+[package]
+name = "uniffi-fixture-ext-types-one"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+# The crate name differs from the UDL namespace on purpose (upstream tests this).
+name = "uniffi_one"
+
+[dependencies]
+uniffi = { workspace = true }
+thiserror = "2"
+
+[build-dependencies]
+uniffi = { workspace = true, features = ["build"] }

@@ -24,7 +24,7 @@ CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec
 CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec spec/arithmetic_spec.cr
 ```
 
-Cold-start check (expect a clean tree and 145 specs):
+Cold-start check (expect a clean tree and 159 specs):
 
 ```bash
 git status --short

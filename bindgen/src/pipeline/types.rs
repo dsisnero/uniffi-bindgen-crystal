@@ -22,6 +22,45 @@ pub struct CustomTypeConfig {
 
 pub type CustomTypes = HashMap<String, CustomTypeConfig>;
 
+/// Custom-type configuration for every namespace in the root, keyed by
+/// namespace name.
+///
+/// A type owned by another namespace must resolve its Crystal name from *that*
+/// namespace's `uniffi.toml`, not the current one: an external custom type
+/// (`[Custom="other_crate"] typedef string Guid;`) keeps the `Guid` mapping
+/// declared by the crate that defines it.
+#[derive(Debug, Clone, Default)]
+pub struct CustomTypeRegistry {
+    namespaces: HashMap<String, CustomTypes>,
+}
+
+impl CustomTypeRegistry {
+    pub fn new(entries: impl IntoIterator<Item = (String, CustomTypes)>) -> Self {
+        Self {
+            namespaces: entries.into_iter().collect(),
+        }
+    }
+
+    pub fn get(&self, namespace: &str, name: &str) -> Option<&CustomTypeConfig> {
+        self.namespaces
+            .get(namespace)
+            .and_then(|custom| custom.get(name))
+    }
+
+    /// Imports declared by the custom types this namespace declares or uses.
+    pub fn imports_for(&self, used: &[(String, String)]) -> Vec<String> {
+        let mut imports = Vec::new();
+        for (owner, name) in used {
+            if let Some(config) = self.get(owner, name) {
+                imports.extend(config.imports.iter().cloned());
+            }
+        }
+        imports.sort();
+        imports.dedup();
+        imports
+    }
+}
+
 use super::ffi::ffi_type_name;
 use super::names::{module_name, type_name};
 
@@ -67,11 +106,11 @@ impl TypeInfo {
 
 /// Resolve a type node in the context of `current` namespace.
 pub fn type_info(ty: &TypeNode, current: &str) -> TypeInfo {
-    type_info_with(ty, current, &CustomTypes::new())
+    type_info_resolved(ty, current, &CustomTypeRegistry::default())
 }
 
-/// Resolve a type node, honouring custom-type configuration.
-pub fn type_info_with(ty: &TypeNode, current: &str, custom: &CustomTypes) -> TypeInfo {
+/// Resolve a type node, honouring per-namespace custom-type configuration.
+pub fn type_info_resolved(ty: &TypeNode, current: &str, custom: &CustomTypeRegistry) -> TypeInfo {
     type_info_shadowed(ty, current, custom, &[])
 }
 
@@ -82,7 +121,7 @@ pub fn type_info_with(ty: &TypeNode, current: &str, custom: &CustomTypes) -> Typ
 pub fn type_info_shadowed(
     ty: &TypeNode,
     current: &str,
-    custom: &CustomTypes,
+    custom: &CustomTypeRegistry,
     shadowed: &[String],
 ) -> TypeInfo {
     TypeInfo {
@@ -115,17 +154,17 @@ pub fn owning_namespace(ty: &Type) -> Option<&str> {
 
 /// Crystal type expression for a type.
 pub fn crystal_type(ty: &Type, current: &str) -> String {
-    crystal_type_with(ty, current, &CustomTypes::new())
+    crystal_type_with(ty, current, &CustomTypeRegistry::default())
 }
 
-fn crystal_type_with(ty: &Type, current: &str, custom: &CustomTypes) -> String {
+fn crystal_type_with(ty: &Type, current: &str, custom: &CustomTypeRegistry) -> String {
     crystal_type_shadowed(ty, current, custom, &[])
 }
 
 fn crystal_type_shadowed(
     ty: &Type,
     current: &str,
-    custom: &CustomTypes,
+    custom: &CustomTypeRegistry,
     shadowed: &[String],
 ) -> String {
     // A variant class named `String`, `Bool`, `Array`, ... shadows the
@@ -193,8 +232,13 @@ fn crystal_type_shadowed(
         | Type::CallbackInterface {
             namespace, name, ..
         } => user_type_name_shadowed(namespace, name, current, shadowed),
-        Type::Custom { name, builtin, .. } => custom
-            .get(name)
+        Type::Custom {
+            namespace,
+            name,
+            builtin,
+            ..
+        } => custom
+            .get(namespace, name)
             .and_then(|config| config.type_name.clone())
             .unwrap_or_else(|| crystal_type_shadowed(builtin, current, custom, shadowed)),
     }
@@ -258,5 +302,45 @@ mod tests {
         assert_eq!(info.ty, "String");
         assert!(info.is_buffer);
         assert_eq!(info.ffi, "UniFFI::RustBuffer");
+    }
+
+    #[test]
+    fn external_custom_type_uses_defining_namespace_config() {
+        let mut owner = CustomTypes::new();
+        owner.insert(
+            "Guid".to_string(),
+            CustomTypeConfig {
+                type_name: Some("Guid".to_string()),
+                imports: vec!["uri".to_string()],
+                ..Default::default()
+            },
+        );
+        let registry = CustomTypeRegistry::new([("owner".to_string(), owner)]);
+        let custom = TypeNode {
+            canonical_name: "TypeGuid".into(),
+            id: 1,
+            is_used_as_error: false,
+            has_from_unexpected_callback_error_impl: false,
+            ffi_type: crate::pipeline::FfiType::RustBuffer(Some("owner".into())),
+            ty: Type::Custom {
+                namespace: "owner".into(),
+                name: "Guid".into(),
+                orig_name: "Guid".into(),
+                builtin: Box::new(Type::String),
+            },
+        };
+
+        let info = type_info_resolved(&custom, "consumer", &registry);
+        assert_eq!(info.ty, "Guid");
+        assert_eq!(info.converter, "Owner::FfiConverterTypeGuid");
+
+        // Without config the builtin type is used (as for local custom types).
+        let info = type_info_resolved(&custom, "consumer", &CustomTypeRegistry::default());
+        assert_eq!(info.ty, "String");
+
+        assert_eq!(
+            registry.imports_for(&[("owner".to_string(), "Guid".to_string())]),
+            vec!["uri".to_string()]
+        );
     }
 }

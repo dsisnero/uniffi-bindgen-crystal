@@ -47,6 +47,9 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
         )
         .unwrap();
     }
+    for import in ctx.custom_type_imports() {
+        writeln!(out, "require {import:?}").unwrap();
+    }
     if let Some(docstring) = &ns.docstring {
         for line in docstring.lines() {
             writeln!(out, "# {line}").unwrap();

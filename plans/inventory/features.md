@@ -34,8 +34,8 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
 | Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | done (incl. cancellation) | async-callbacks |
-| Custom types | builtin + into/from custom | `general/records.rs` | done (incl. custom error types) | custom, error-types |
-| External types | converter from another namespace | `general/type_definitions_from_api.rs` | done (records, objects, enums, traits) | ext-two |
+| Custom types | builtin + into/from custom | `general/records.rs` | done (incl. custom error types, per-namespace config, `imports`, remote types) | custom, error-types, ext-types |
+| External types | converter from another namespace | `general/type_definitions_from_api.rs` | done (records, objects, enums, traits, custom types) | ext-two, ext-types |
 | Docstrings | rendered as Crystal comments | `general/nodes.rs` | done (all node kinds) | docstring |
 | Default values | literals + `Default(T)` | `general/default.rs` | done (records, arguments, enum variant fields; named-only fallback) | udl, struct-default-values, enum-types |
 | UDL interfaces | metadata embedded from `.udl` | `uniffi_udl` | done | udl |
@@ -65,7 +65,4 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | struct-default-values | `fixtures/struct-default-values` (upstream) | non-trailing record defaults | green |
 | mutable-records | `fixtures/mutable-records` (upstream) | immutable default + `mutable_records` config | green |
 | docstring | `fixtures/docstring` (upstream) | docstrings on every node kind | green |
-| callbacks | `fixtures/callbacks` | callback interfaces | todo |
-| futures | `examples/futures` | async | todo |
-| traits | `examples/traits` | foreign traits | todo |
-| error-types | `fixtures/error-types` | flat/rich errors, defaults | todo |
+| ext-types | `fixtures/ext-types/{uniffi-one,custom-types,lib}` (upstream subset) | UDL+proc-macro mix, external records/enums/interfaces/traits, external and remote custom types (`Guid`, `Handle`, `Url`), per-namespace config | green |
