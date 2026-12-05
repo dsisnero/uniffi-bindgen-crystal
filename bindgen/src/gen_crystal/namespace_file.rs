@@ -265,6 +265,7 @@ fn emit_ffi(out: &mut String, ctx: &Context<'_>) {
     let module = ctx.module_name();
     let lib = ctx.lib_name();
     let alloc = ffi_function(ctx, FfiFunctionKind::RustBufferAlloc).map(|f| f.name.0.clone());
+    let has_alloc = alloc.is_some();
     let from_bytes =
         ffi_function(ctx, FfiFunctionKind::RustBufferFromBytes).map(|f| f.name.0.clone());
     let free = ffi_function(ctx, FfiFunctionKind::RustBufferFree).map(|f| f.name.0.clone());
@@ -326,6 +327,30 @@ fn emit_ffi(out: &mut String, ctx: &Context<'_>) {
     writeln!(out, "      yield io").unwrap();
     writeln!(out, "      rustbuffer_from_bytes(io.to_slice)").unwrap();
     writeln!(out, "    end").unwrap();
+    if has_alloc {
+        writeln!(out).unwrap();
+        writeln!(
+            out,
+            "    # Allocate exactly `size` bytes and serialize into them."
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "    def lower_sized(size : Int32, & : IO -> Nil) : UniFFI::RustBuffer"
+        )
+        .unwrap();
+        writeln!(out, "      buf = rustbuffer_alloc(size.to_u64)").unwrap();
+        writeln!(out, "      io = IO::Memory.new(buf.to_slice)").unwrap();
+        writeln!(out, "      begin").unwrap();
+        writeln!(out, "        yield io").unwrap();
+        writeln!(out, "      rescue error").unwrap();
+        writeln!(out, "        rustbuffer_free(buf)").unwrap();
+        writeln!(out, "        raise error").unwrap();
+        writeln!(out, "      end").unwrap();
+        writeln!(out, "      buf.len = io.pos.to_u64").unwrap();
+        writeln!(out, "      buf").unwrap();
+        writeln!(out, "    end").unwrap();
+    }
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
     let _ = module;

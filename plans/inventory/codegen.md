@@ -78,17 +78,36 @@ matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
 
 ## Performance notes
 
-- Lowering a buffered type allocates an `IO::Memory`, serializes, then calls
-  `rustbuffer_from_bytes`, which copies into Rust memory (one copy).
+- Lowering a composed buffered type (records, enums, options, sequences, sets,
+  maps, custom types, object/trait handles) computes the exact wire size with
+  `allocation_size(value)`, allocates through `rustbuffer_alloc`, and writes
+  into the buffer in place with `Ffi.lower_sized`. This removes the intermediate
+  `IO::Memory` and its copy; the old path stays as a fallback for namespaces
+  without `rustbuffer_alloc` and for top-level strings, which already lower
+  with a single `rustbuffer_from_bytes` copy.
 - Lifting wraps the Rust slice in an `IO::Memory`; no copy, and the buffer is
   freed in `ensure`.
 - Strings are read with `IO#read_string` (single allocation); byte sequences
   allocate a `Bytes` of the exact length.
 - `Array(T).new(length)` uses the capacity overload, then pushes; maps/sets
   grow as needed.
-- `benchmarks/converters.cr` tracks the call path; a future optimization is
-  computing allocation sizes and writing directly into `rustbuffer_alloc`
-  memory like the Kotlin/C# bindings do.
+- `benchmarks/converters.cr` tracks the end-to-end call path.
+
+Measured with `crystal run --release` on macOS (best of 9 trials, local machine;
+end-to-end numbers include the FFI call so they move less than the isolated
+lowering numbers):
+
+| Operation | Before | After | Change |
+| --- | --- | --- | --- |
+| lower `Bytes` 4 KiB | ~0.32M/s | ~1.7-3.3M/s | 5-10x |
+| lower `Bytes` 16 B | ~2.9M/s | ~3.7M/s | +28% |
+| lower rich enum (`Pair("a", 2)`) | ~2.5M/s | ~3.4-4.2M/s | +40-70% |
+| flat enum call (end to end) | ~1.10M/s | ~1.27M/s | +15% |
+| large record round-trip (end to end) | ~37k/s | ~37k/s | unchanged |
+| top-level string round-trip (end to end) | ~1.5M/s | ~1.5M/s | unchanged |
+
+The large Bytes win comes from avoiding `IO::Memory` growth: a 4 KiB write used
+to reallocate and copy repeatedly before landing in Rust memory.
 
 ## Known compiler constraints
 

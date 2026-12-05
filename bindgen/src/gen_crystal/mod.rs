@@ -109,6 +109,28 @@ impl Context<'_> {
             .unwrap_or_else(|| self.namespace.name.replace('-', "_"))
     }
 
+    /// True when the namespace exposes `rustbuffer_alloc`, so converters can
+    /// serialize straight into Rust memory (one copy instead of two).
+    pub fn can_lower_in_place(&self) -> bool {
+        self.ffi_function_kind(pipeline::FfiFunctionKind::RustBufferAlloc)
+            .is_some()
+    }
+
+    pub fn ffi_function_kind(
+        &self,
+        kind: pipeline::FfiFunctionKind,
+    ) -> Option<&pipeline::FfiFunction> {
+        self.namespace
+            .ffi_definitions
+            .iter()
+            .find_map(|definition| match definition {
+                pipeline::FfiDefinition::RustFunction(function) if function.kind == kind => {
+                    Some(function)
+                }
+                _ => None,
+            })
+    }
+
     pub fn ffi_function(&self, name: &str) -> Option<&pipeline::FfiFunction> {
         self.namespace
             .ffi_definitions

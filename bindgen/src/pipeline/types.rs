@@ -58,6 +58,11 @@ impl TypeInfo {
     pub fn lift_exception(&self, expr: &str) -> String {
         format!("{}.lift_exception({expr})", self.converter)
     }
+
+    /// Byte size of the wire encoding, used to allocate the Rust buffer once.
+    pub fn allocation_size(&self, expr: &str) -> String {
+        format!("{}.allocation_size({expr})", self.converter)
+    }
 }
 
 /// Resolve a type node in the context of `current` namespace.

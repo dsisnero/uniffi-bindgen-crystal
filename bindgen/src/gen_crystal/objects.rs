@@ -262,15 +262,25 @@ fn emit_object_converter(out: &mut String, ctx: &Context<'_>, interface: &Interf
         "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(value.clone_handle.value, IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
+    writeln!(
+        out,
+        "    def allocation_size(value : {name}) : Int32\n      8\n    end"
+    )
+    .unwrap();
     if interface.self_type.is_used_as_error {
         writeln!(
             out,
             "    # Rust serializes object errors as a handle inside a RustBuffer.\n    def lift_exception(buf : UniFFI::RustBuffer) : Exception\n      lift(Ffi.lift(buf) {{ |io| io.read_bytes(UInt64, IO::ByteFormat::BigEndian) }})\n    end"
         )
         .unwrap();
+        let lower_error = if ctx.can_lower_in_place() {
+            "Ffi.lower_sized(8) { |io| io.write_bytes(lower(value), IO::ByteFormat::BigEndian) }"
+        } else {
+            "Ffi.lower { |io| io.write_bytes(lower(value), IO::ByteFormat::BigEndian) }"
+        };
         writeln!(
             out,
-            "    def lower_error(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| io.write_bytes(lower(value), IO::ByteFormat::BigEndian) }}\n    end"
+            "    def lower_error(value : {name}) : UniFFI::RustBuffer\n      {lower_error}\n    end"
         )
         .unwrap();
     }

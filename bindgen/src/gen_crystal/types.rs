@@ -55,12 +55,41 @@ fn buffer_lift_lower(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode) {
         info.ty
     )
     .unwrap();
-    writeln!(
-        out,
-        "    def lower(value : {}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end",
-        info.ty
-    )
-    .unwrap();
+    if ctx.can_lower_in_place() {
+        writeln!(
+            out,
+            "    def lower(value : {}) : UniFFI::RustBuffer\n      Ffi.lower_sized(allocation_size(value)) {{ |io| write(io, value) }}\n    end",
+            info.ty
+        )
+        .unwrap();
+    } else {
+        writeln!(
+            out,
+            "    def lower(value : {}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end",
+            info.ty
+        )
+        .unwrap();
+    }
+}
+
+/// Fixed wire size for primitives, timestamps and durations.
+fn fixed_size(ty: &Type) -> Option<usize> {
+    match ty {
+        Type::Boolean | Type::UInt8 | Type::Int8 => Some(1),
+        Type::UInt16 | Type::Int16 => Some(2),
+        Type::UInt32 | Type::Int32 | Type::Float32 => Some(4),
+        Type::UInt64 | Type::Int64 | Type::Float64 => Some(8),
+        Type::Timestamp | Type::Duration => Some(12),
+        _ => None,
+    }
+}
+
+fn emit_allocation_size(out: &mut String, signature: &str, body: &str) {
+    writeln!(out, "    def allocation_size({signature}) : Int32").unwrap();
+    for line in body.lines() {
+        writeln!(out, "      {line}").unwrap();
+    }
+    writeln!(out, "    end").unwrap();
 }
 
 fn emit_builtin(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
@@ -97,6 +126,8 @@ fn emit_builtin(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
                 "    def lift(buf : UniFFI::RustBuffer) : String\n      begin\n        String.new(buf.data, buf.size)\n      ensure\n        Ffi.rustbuffer_free(buf)\n      end\n    end"
             )
             .unwrap();
+            // Top-level strings travel as raw UTF-8 bytes and `from_bytes`
+            // already copies once, so in-place lowering cannot remove a copy.
             writeln!(
                 out,
                 "    def lower(value : String) : UniFFI::RustBuffer\n      Ffi.rustbuffer_from_bytes(value.to_slice)\n    end"
@@ -217,6 +248,14 @@ fn emit_builtin(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
         }
         _ => unreachable!("compound types are not Simple type definitions"),
     }
+    let size_body = match &ty.ty {
+        Type::String => Some("4 + value.bytesize".to_string()),
+        Type::Bytes => Some("4 + value.size".to_string()),
+        other => fixed_size(other).map(|size| size.to_string()),
+    };
+    if let Some(body) = size_body {
+        emit_allocation_size(out, &format!("value : {}", info.ty), &body);
+    }
     finish(out, ctx, ty);
 }
 
@@ -252,6 +291,11 @@ fn emit_boxed(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner: &T
         inner_info.write("io", "value")
     )
     .unwrap();
+    emit_allocation_size(
+        out,
+        &format!("value : {}", info.ty),
+        &inner_info.allocation_size("value"),
+    );
     finish(out, ctx, self_ty);
 }
 
@@ -276,6 +320,11 @@ fn emit_optional(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner:
         write = inner_info.write("io", "value")
     )
     .unwrap();
+    let body = format!(
+        "size = 1\nunless value.nil?\n  size += {}\nend\nsize",
+        inner_info.allocation_size("value")
+    );
+    emit_allocation_size(out, &format!("value : {}", info.ty), &body);
     finish(out, ctx, self_ty);
 }
 
@@ -300,6 +349,11 @@ fn emit_sequence(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner:
         write = inner_info.write("io", "item")
     )
     .unwrap();
+    let body = format!(
+        "size = 4\nvalue.each {{ |item| size += {} }}\nsize",
+        inner_info.allocation_size("item")
+    );
+    emit_allocation_size(out, &format!("value : {}", info.ty), &body);
     finish(out, ctx, self_ty);
 }
 
@@ -324,6 +378,11 @@ fn emit_set(out: &mut String, ctx: &Context<'_>, self_ty: &TypeNode, inner: &Typ
         write = inner_info.write("io", "item")
     )
     .unwrap();
+    let body = format!(
+        "size = 4\nvalue.each {{ |item| size += {} }}\nsize",
+        inner_info.allocation_size("item")
+    );
+    emit_allocation_size(out, &format!("value : {}", info.ty), &body);
     finish(out, ctx, self_ty);
 }
 
@@ -357,6 +416,12 @@ fn emit_map(
         value_write = value_info.write("io", "v")
     )
     .unwrap();
+    let body = format!(
+        "size = 4\nvalue.each do |k, v|\n  size += {}\n  size += {}\nend\nsize",
+        key_info.allocation_size("k"),
+        value_info.allocation_size("v")
+    );
+    emit_allocation_size(out, &format!("value : {}", info.ty), &body);
     finish(out, ctx, self_ty);
 }
 
@@ -406,6 +471,12 @@ fn emit_custom(out: &mut String, ctx: &Context<'_>, custom: &crate::pipeline::Cu
         builtin.converter
     )
     .unwrap();
+    let body = format!(
+        "builtin = {}\n{}.allocation_size(builtin)",
+        from_expr("value"),
+        builtin.converter
+    );
+    emit_allocation_size(out, &format!("value : {ty}"), &body);
     if custom.self_type.is_used_as_error {
         writeln!(
             out,

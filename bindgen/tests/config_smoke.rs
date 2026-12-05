@@ -217,6 +217,28 @@ fn crate_filter_limits_generated_namespaces() {
 }
 
 #[test]
+fn buffered_types_lower_in_place() {
+    let out = generate(&ARITHMETIC, None);
+    let namespace = read(&out, "uniffi_arithmetic.cr");
+    assert!(
+        namespace.contains("def lower_sized(size : Int32"),
+        "the shared Ffi helper should be emitted"
+    );
+    assert!(
+        namespace.contains("Ffi.lower_sized(allocation_size(value))"),
+        "composed converters should size and lower directly"
+    );
+    assert!(
+        namespace.contains("def allocation_size(value : String) : Int32"),
+        "nested strings still need a size for parent buffers"
+    );
+    assert!(
+        namespace.contains("Ffi.rustbuffer_from_bytes(value.to_slice)"),
+        "top-level strings keep the single-copy path"
+    );
+}
+
+#[test]
 fn crate_filter_reports_unknown_names() {
     // A wrong filter must fail loudly instead of writing an empty directory.
     let out_dir = TempDir::new().expect("temp dir");

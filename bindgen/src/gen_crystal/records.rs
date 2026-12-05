@@ -266,6 +266,22 @@ fn emit_value_trait_methods(
     }
 }
 
+fn emit_buffer_lower(out: &mut String, ctx: &Context<'_>, name: &str) {
+    if ctx.can_lower_in_place() {
+        writeln!(
+            out,
+            "    def lower(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower_sized(allocation_size(value)) {{ |io| write(io, value) }}\n    end"
+        )
+        .unwrap();
+    } else {
+        writeln!(
+            out,
+            "    def lower(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end"
+        )
+        .unwrap();
+    }
+}
+
 fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
     let canonical = &record.self_type.canonical_name;
     if ctx.converter_emitted(canonical) {
@@ -280,11 +296,25 @@ fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
         "    def lift(buf : UniFFI::RustBuffer) : {name}\n      Ffi.lift(buf) {{ |io| read(io) }}\n    end"
     )
     .unwrap();
-    writeln!(
-        out,
-        "    def lower(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end"
-    )
-    .unwrap();
+    emit_buffer_lower(out, ctx, &name);
+    // Sizing lets `lower` write straight into Rust memory (see `Ffi.lower_sized`).
+    writeln!(out, "    def allocation_size(value : {name}) : Int32").unwrap();
+    if record.fields.is_empty() {
+        writeln!(out, "      0").unwrap();
+    } else {
+        writeln!(out, "      size = 0").unwrap();
+        for field in &record.fields {
+            let field_info = ctx.type_info(&field.ty);
+            writeln!(
+                out,
+                "      size += {}",
+                field_info.allocation_size(&format!("value.{}", member_name(&field.name)))
+            )
+            .unwrap();
+        }
+        writeln!(out, "      size").unwrap();
+    }
+    writeln!(out, "    end").unwrap();
     writeln!(out, "    def read(io : IO) : {name}").unwrap();
     for field in &record.fields {
         let field_info = ctx.type_info(&field.ty);
@@ -597,11 +627,47 @@ fn emit_enum_converter(
         "    def lift(buf : UniFFI::RustBuffer) : {name}\n      Ffi.lift(buf) {{ |io| read(io) }}\n    end"
     )
     .unwrap();
-    writeln!(
-        out,
-        "    def lower(value : {name}) : UniFFI::RustBuffer\n      Ffi.lower {{ |io| write(io, value) }}\n    end"
-    )
-    .unwrap();
+    emit_buffer_lower(out, ctx, name);
+    let flat = flat_error || (enumeration.is_flat && !is_error);
+    if flat {
+        writeln!(
+            out,
+            "    def allocation_size(value : {name}) : Int32\n      4\n    end"
+        )
+        .unwrap();
+    } else {
+        writeln!(out, "    def allocation_size(value : {name}) : Int32").unwrap();
+        writeln!(out, "      size = 4").unwrap();
+        writeln!(out, "      case value").unwrap();
+        for variant in enumeration.variants.iter() {
+            let vname = variant_name(&variant.name);
+            writeln!(out, "      when {name}::{vname}").unwrap();
+            for (i, field) in variant.fields.iter().enumerate() {
+                let info = ctx.type_info(&field.ty);
+                let storage_name = field_name(i, &field.name, &variant.fields_kind);
+                let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
+                    storage_field_name(is_error, &storage_name)
+                } else {
+                    storage_name
+                };
+                writeln!(
+                    out,
+                    "        size += {}",
+                    info.allocation_size(&format!("value.{storage}"))
+                )
+                .unwrap();
+            }
+        }
+        writeln!(out, "      else").unwrap();
+        writeln!(
+            out,
+            "        raise UniFFI::InternalError.new(\"unexpected {name} variant\")"
+        )
+        .unwrap();
+        writeln!(out, "      end").unwrap();
+        writeln!(out, "      size").unwrap();
+        writeln!(out, "    end").unwrap();
+    }
     if is_error {
         writeln!(
             out,

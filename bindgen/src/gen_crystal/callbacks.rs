@@ -436,6 +436,11 @@ pub fn emit_converter(
         "    def write(io : IO, value : {name}) : Nil\n      io.write_bytes(lower(value), IO::ByteFormat::BigEndian)\n    end"
     )
     .unwrap();
+    writeln!(
+        out,
+        "    def allocation_size(value : {name}) : Int32\n      8\n    end"
+    )
+    .unwrap();
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
     ctx.mark_converter(canonical);
