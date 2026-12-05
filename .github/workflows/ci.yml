@@ -31,5 +31,9 @@ jobs:
         with:
           crystal: 1.22.3
 
+      - name: Install Crystal build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgc-dev libpcre2-dev
+
       - name: Run gates
         run: ./scripts/check.sh
