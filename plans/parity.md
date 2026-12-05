@@ -38,19 +38,21 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Timestamps: pre-epoch values now match Rust's
   `UNIX_EPOCH - Duration` encoding (upstream `uniffi-fixture-time` port with 10
   specs, including negative timestamps).
-- External types: converters and declarations are qualified with the owning
-  namespace's module, and generated files `require` the files they reference.
+- External types: records, objects, flat/rich enums and trait interfaces are
+  qualified with the owning namespace's module, and generated files `require`
+  the files they reference. Crystal implementations of an external trait are
+  registered in that trait's owning namespace.
 - Async foreign calls: `#[uniffi::export(with_foreign)]` trait methods with
   `async_trait`, completing Rust's `ForeignFuture` via a registry-rooted
   `Void*` completer (see `plans/inventory/codegen.md`).
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** upstream `ext-types` fixture, then performance/allocation review of
-the converters.
+**Next up:** performance/allocation review of the converters, then remaining
+upstream fixture subsets (`error-types`, `keywords`, `large-enum`).
 
-Evidence: 94 specs across arithmetic (11), objects (11), types (12), callbacks
-(8), futures (6), custom (4), UDL (6), coverall (16), external types (2), async
+Evidence: 98 specs across arithmetic (11), objects (11), types (12), callbacks
+(8), futures (6), custom (4), UDL (6), coverall (16), external types (6), async
 foreign calls (8) and chronological (10).
 
 ## Gates
@@ -62,7 +64,7 @@ foreign calls (8) and chronological (10).
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 94/94 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 98/98 green |
 
 ## Phase status
 

@@ -30,6 +30,42 @@ impl ExternalObject {
     }
 }
 
+#[derive(uniffi::Enum, Debug, Clone, PartialEq)]
+pub enum ExternalKind {
+    Alpha,
+    Beta,
+}
+
+#[derive(uniffi::Enum, Debug, Clone, PartialEq)]
+pub enum ExternalRich {
+    Empty,
+    Value(u64),
+    Pair { left: u32, right: String },
+}
+
+#[uniffi::export(with_foreign)]
+pub trait ExternalTrait: Send + Sync {
+    fn label(&self) -> String;
+}
+
+pub struct RustExternalTrait;
+
+impl ExternalTrait for RustExternalTrait {
+    fn label(&self) -> String {
+        "rust-external".to_string()
+    }
+}
+
+#[uniffi::export]
+pub fn make_external_trait() -> Arc<dyn ExternalTrait> {
+    Arc::new(RustExternalTrait)
+}
+
+#[uniffi::export]
+pub fn make_external_kind() -> ExternalKind {
+    ExternalKind::Beta
+}
+
 #[uniffi::export]
 pub fn make_external_record(value: u32) -> ExternalRecord {
     ExternalRecord {
