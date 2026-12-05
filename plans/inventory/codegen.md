@@ -51,7 +51,7 @@ buffer.
 | `Bytes` | wire: `i32` length + bytes |
 | `Option<T>` | `i8` tag, then value when `1` |
 | `Vec`/`HashMap`/`HashSet` | `i32` count + elements |
-| `Timestamp` | `i64` seconds + `u32` nanos |
+| `Timestamp` | `i64` seconds + `u32` nanos; pre-epoch is `sign * whole_seconds` plus a positive fractional part (`UNIX_EPOCH - Duration`), not a floor/`1e9 - nanos` pair |
 | `Duration` | `u64` seconds + `u32` nanos |
 | enum/error | `i32` variant tag, **1-indexed**, then fields |
 | record | fields in declaration order |
@@ -67,7 +67,8 @@ matches `uniffi_macros/src/enum_.rs` (`put_i32(idx)` with `idx = i + 1`).
 - `@[Extern]` is required for structs used in `lib` declarations.
 - Defaulted parameters must be trailing.
 - `Time::Span` uses `total_nanoseconds` to avoid float precision loss when
-  serializing.
+  serializing. This limits durations to `i64` nanoseconds (~292 years), while
+  Rust `Duration` is `u64` seconds; out-of-range durations are not representable.
 
 ## Async foreign futures
 

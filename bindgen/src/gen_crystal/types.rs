@@ -130,12 +130,12 @@ fn emit_builtin(out: &mut String, ctx: &Context<'_>, ty: &TypeNode) {
             buffer_lift_lower(out, ctx, ty);
             writeln!(
                 out,
-                "    def read(io : IO) : Time\n      seconds = io.read_bytes(Int64, IO::ByteFormat::BigEndian)\n      nanos = io.read_bytes(UInt32, IO::ByteFormat::BigEndian)\n      Time.unix(seconds) + nanos.nanoseconds\n    end"
+                "    # Rust encodes pre-epoch timestamps as a negative whole-second part\n    # plus a positive fractional part (`UNIX_EPOCH - Duration`).\n    def read(io : IO) : Time\n      seconds = io.read_bytes(Int64, IO::ByteFormat::BigEndian)\n      nanos = io.read_bytes(UInt32, IO::ByteFormat::BigEndian)\n      base = Time.unix(seconds)\n      seconds >= 0 ? base + nanos.nanoseconds : base - nanos.nanoseconds\n    end"
             )
             .unwrap();
             writeln!(
                 out,
-                "    def write(io : IO, value : Time) : Nil\n      io.write_bytes(value.to_unix, IO::ByteFormat::BigEndian)\n      io.write_bytes(value.nanosecond.to_u32, IO::ByteFormat::BigEndian)\n    end"
+                "    def write(io : IO, value : Time) : Nil\n      seconds = value.to_unix\n      nanos = value.nanosecond\n      if seconds >= 0\n        io.write_bytes(seconds, IO::ByteFormat::BigEndian)\n        io.write_bytes(nanos.to_u32, IO::ByteFormat::BigEndian)\n      elsif nanos == 0\n        io.write_bytes(seconds, IO::ByteFormat::BigEndian)\n        io.write_bytes(0_u32, IO::ByteFormat::BigEndian)\n      else\n        # -1.25s -> seconds=-1, nanos=250_000_000 (not floor/1000000000-...)\n        io.write_bytes(seconds + 1, IO::ByteFormat::BigEndian)\n        io.write_bytes((1_000_000_000 - nanos).to_u32, IO::ByteFormat::BigEndian)\n      end\n    end"
             )
             .unwrap();
         }

@@ -1,0 +1,18 @@
+[package]
+name = "uniffi-fixture-time"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+name = "uniffi_time"
+
+[dependencies]
+uniffi = { workspace = true }
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[build-dependencies]
+uniffi = { workspace = true, features = ["build"] }

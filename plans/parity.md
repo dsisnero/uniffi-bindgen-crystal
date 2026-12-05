@@ -35,6 +35,9 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Coverall (`fixtures/coverall`, upstream UDL + macros): dictionaries with
   object fields, data-carrying enums, flat/rich errors, `Arc<Self>` methods,
   fallible constructors, trait objects in both directions.
+- Timestamps: pre-epoch values now match Rust's
+  `UNIX_EPOCH - Duration` encoding (upstream `uniffi-fixture-time` port with 10
+  specs, including negative timestamps).
 - External types: converters and declarations are qualified with the owning
   namespace's module, and generated files `require` the files they reference.
 - Async foreign calls: `#[uniffi::export(with_foreign)]` trait methods with
@@ -43,12 +46,12 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Gates: `scripts/check.sh` (cargo fmt/test/clippy, generate, crystal format,
   `crystal spec`).
 
-**Next up:** fixture breadth (upstream `chronological`, `ext-types`), then
-performance/allocation review of the converters.
+**Next up:** upstream `ext-types` fixture, then performance/allocation review of
+the converters.
 
-Evidence: 84 specs across arithmetic (11), objects (11), types (12), callbacks
-(8), futures (6), custom (4), UDL (6), coverall (16), external types (2) and
-async foreign calls (7).
+Evidence: 94 specs across arithmetic (11), objects (11), types (12), callbacks
+(8), futures (6), custom (4), UDL (6), coverall (16), external types (2), async
+foreign calls (8) and chronological (10).
 
 ## Gates
 
@@ -59,7 +62,7 @@ async foreign calls (7).
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 84/84 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 94/94 green |
 
 ## Phase status
 
@@ -71,7 +74,7 @@ async foreign calls (7).
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
 | 6 | Async functions / Rust futures | done (free fns, methods, foreign futures) |
-| 7 | Full fixture suite, packaging, CI matrix | fixtures: 9; packaging: `standalone` option; CI: ubuntu+macos matrix |
+| 7 | Full fixture suite, packaging, CI matrix | fixtures: 10; packaging: `standalone` option; CI: ubuntu+macos matrix |
 
 ## Inventory pointers
 
