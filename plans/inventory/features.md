@@ -29,7 +29,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | API checksums | `uniffi_<ns>_checksum_*` | same | done | implicit |
 | Objects `Arc<T>` | opaque u64 handle, clone/free | `general/objects.rs` | done | objects |
 | Constructors / methods | handle arg first, clone per call | same | done | objects |
-| Display/Debug/Eq/Hash traits | `uniffi_trait_methods` | `general/uniffi_traits.rs` | Display/Debug done | objects |
+| Display/Debug/Eq/Hash/Ord traits | `uniffi_trait_methods` | `general/uniffi_traits.rs` | done for objects, records, enums, errors | trait-methods |
 | Callback interfaces | vtable struct + handle map | `general/callback_interfaces.rs` | done | callbacks |
 | Foreign traits | `with_foreign` interfaces | same | done | callbacks |
 | Async functions | RustFuture poll/complete/free | `general/rust_future.rs` | done (free fns + methods) | futures |
@@ -57,6 +57,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | time | `fixtures/time` (upstream) | pre-epoch timestamps, duration diff/overflow | green |
 | error-objects | `fixtures/error-objects` | `Result<_, Arc<Object>>` and `Result<_, Object>` errors | green |
 | error-types | `fixtures/error-types` (upstream) | object, trait, async, proc-macro and custom errors | green |
+| trait-methods | `fixtures/trait-methods` (upstream) | Debug/Display/Eq/Hash/Ord on objects, records, enums, errors | green |
 | keywords | `fixtures/keywords` (upstream) | keyword escaping in every position | green |
 | enum-types | `fixtures/enum-types` (upstream) | explicit/negative/large discriminants, object/record/boxed variants, Eq objects | green |
 | type-limits | `fixtures/type-limits` (upstream) | numeric bounds, NaN/inf, strings, bytes | green |

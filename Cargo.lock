@@ -1361,6 +1361,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-trait-methods"
+version = "0.1.0"
+dependencies = [
+ "once_cell",
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-type-limits"
 version = "0.1.0"
 dependencies = [

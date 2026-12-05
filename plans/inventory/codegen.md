@@ -19,6 +19,13 @@ directory is a self-contained Crystal source tree.
   a trailing `_`.
 - `lib` constant → `Lib<ModuleName>`; ABI structs are referenced as
   `Lib<ModuleName>::<Name>`.
+- If a generated type has the same name as the namespace module
+  (`trait_methods` + `TraitMethods`), the module is suffixed with `Bindings`
+  (`TraitMethodsBindings`) because Crystal cannot nest a constant with the
+  module's own name.
+- Exported `Debug`/`Display`/`Eq`/`Hash`/`Ord` are implemented by calling the
+  Rust trait methods; field-derived equality/hashing is only used when the
+  trait is not exported.
 
 ## Call shape
 

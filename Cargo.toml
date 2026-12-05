@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["bindgen", "fixtures/arithmetic", "fixtures/objects", "fixtures/types", "fixtures/callbacks", "fixtures/futures", "fixtures/custom", "fixtures/udl", "fixtures/coverall", "fixtures/ext-one", "fixtures/ext-two", "fixtures/async-callbacks", "fixtures/time", "fixtures/error-objects", "fixtures/keywords", "fixtures/enum-types", "fixtures/type-limits", "fixtures/large-enum", "fixtures/struct-default-values", "fixtures/mutable-records", "fixtures/docstring", "fixtures/error-types"]
+members = ["bindgen", "fixtures/arithmetic", "fixtures/objects", "fixtures/types", "fixtures/callbacks", "fixtures/futures", "fixtures/custom", "fixtures/udl", "fixtures/coverall", "fixtures/ext-one", "fixtures/ext-two", "fixtures/async-callbacks", "fixtures/time", "fixtures/error-objects", "fixtures/keywords", "fixtures/enum-types", "fixtures/type-limits", "fixtures/large-enum", "fixtures/struct-default-values", "fixtures/mutable-records", "fixtures/docstring", "fixtures/error-types", "fixtures/trait-methods"]
 
 [workspace.package]
 version = "0.1.0"

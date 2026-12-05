@@ -62,6 +62,9 @@ fn emit_reference_class(
     } else {
         writeln!(out, "  class {reference}").unwrap();
     }
+    if interface.uniffi_trait_methods.ord_cmp.is_some() {
+        writeln!(out, "    include Comparable({reference})").unwrap();
+    }
     writeln!(out, "    include {name}").unwrap();
     writeln!(out, "    @handle : UniFFI::Handle").unwrap();
     writeln!(out, "    @closed = Atomic(Bool).new(false)").unwrap();
@@ -200,11 +203,39 @@ fn emit_reference_class(
             writeln!(out, "      end").unwrap();
         }
         if callable.is_async() {
-            super::functions::emit_async_body(out, ctx, callable, Some("clone_handle"), "      ");
+            super::functions::emit_async_body(
+                out,
+                ctx,
+                callable,
+                Some("clone_handle.value"),
+                "      ",
+            );
         } else {
-            emit_call(out, ctx, callable, Some("clone_handle"), "      ");
+            emit_call(out, ctx, callable, Some("clone_handle.value"), "      ");
         }
         emit_return_lift(out, ctx, &callable.return_type.ty, "      ");
+        writeln!(out, "    end").unwrap();
+        writeln!(out).unwrap();
+    }
+
+    if let Some(method) = &interface.uniffi_trait_methods.ord_cmp {
+        let ordering = method
+            .callable
+            .return_type
+            .ty
+            .as_ref()
+            .map(|ty| ctx.type_info(ty).lift("result"))
+            .unwrap_or_else(|| "result".to_string());
+        writeln!(out, "    # `Ord` trait implementation.").unwrap();
+        writeln!(out, "    def <=>(other : {reference}) : Int32").unwrap();
+        emit_call(
+            out,
+            ctx,
+            &method.callable,
+            Some("clone_handle.value"),
+            "      ",
+        );
+        writeln!(out, "      {ordering}.to_i32").unwrap();
         writeln!(out, "    end").unwrap();
         writeln!(out).unwrap();
     }

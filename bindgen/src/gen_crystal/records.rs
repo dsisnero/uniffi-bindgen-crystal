@@ -3,9 +3,9 @@
 use std::fmt::Write;
 
 use crate::pipeline::names::{member_name, type_name, variant_name};
-use crate::pipeline::{Enum, FieldsKind, Record, Variant};
+use crate::pipeline::{Enum, FieldsKind, Record, TypeNode, UniffiTraitMethods, Variant};
 
-use super::functions::{default_expr, is_void};
+use super::functions::{default_expr, emit_call, is_void};
 use super::Context;
 
 pub fn emit_doc(out: &mut String, indent: &str, docstring: &Option<String>) {
@@ -43,8 +43,12 @@ fn field_name(index: usize, name: &str, kind: &FieldsKind) -> String {
 
 pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
     let name = type_name(&record.name);
+    let traits = &record.uniffi_trait_methods;
     emit_doc(out, "  ", &record.docstring);
     writeln!(out, "  struct {name}").unwrap();
+    if traits.ord_cmp.is_some() {
+        writeln!(out, "    include Comparable({name})").unwrap();
+    }
     let mutable = ctx
         .config
         .is_mutable_record(&record.name, &record.orig_name);
@@ -111,7 +115,14 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
         writeln!(out, "    def initialize({splat}{})", params.join(", ")).unwrap();
         writeln!(out, "    end").unwrap();
     }
-    emit_value_semantics(out, &record.fields, |field| member_name(&field.name));
+    emit_value_semantics(
+        out,
+        &record.fields,
+        |field| member_name(&field.name),
+        traits.eq_eq.is_none(),
+        traits.hash_hash.is_none(),
+    );
+    emit_value_trait_methods(out, ctx, &record.self_type, &name, traits, "    ");
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
 
@@ -122,28 +133,137 @@ fn emit_value_semantics(
     out: &mut String,
     fields: &[crate::pipeline::Field],
     name_of: impl Fn(&crate::pipeline::Field) -> String,
+    emit_eq: bool,
+    emit_hash: bool,
 ) {
     let names: Vec<String> = fields.iter().map(&name_of).collect();
     writeln!(out).unwrap();
-    let comparison = if names.is_empty() {
-        "true".to_string()
-    } else {
-        names
-            .iter()
-            .map(|name| format!("@{} == other.{}", name, name))
-            .collect::<Vec<_>>()
-            .join(" && ")
-    };
-    writeln!(out, "    def ==(other : self) : ::Bool").unwrap();
-    writeln!(out, "      {comparison}").unwrap();
-    writeln!(out, "    end").unwrap();
-    writeln!(out).unwrap();
-    writeln!(out, "    def hash(hasher)").unwrap();
-    for name in &names {
-        writeln!(out, "      hasher = @{name}.hash(hasher)").unwrap();
+    if emit_eq {
+        let comparison = if names.is_empty() {
+            "true".to_string()
+        } else {
+            names
+                .iter()
+                .map(|name| format!("@{} == other.{}", name, name))
+                .collect::<Vec<_>>()
+                .join(" && ")
+        };
+        writeln!(out, "    def ==(other : self) : ::Bool").unwrap();
+        writeln!(out, "      {comparison}").unwrap();
+        writeln!(out, "    end").unwrap();
+        writeln!(out).unwrap();
     }
-    writeln!(out, "      hasher").unwrap();
-    writeln!(out, "    end").unwrap();
+    if emit_hash {
+        writeln!(out, "    def hash(hasher)").unwrap();
+        for name in &names {
+            writeln!(out, "      hasher = @{name}.hash(hasher)").unwrap();
+        }
+        writeln!(out, "      hasher").unwrap();
+        writeln!(out, "    end").unwrap();
+    }
+}
+
+/// `Debug`/`Display`/`Eq`/`Ord`/`Hash` exported from Rust for a record or enum.
+///
+/// These must call into Rust: upstream deliberately implements non-obvious
+/// equality/ordering (for example comparing only one field), so deriving them
+/// from Crystal fields would be wrong.
+fn emit_value_trait_methods(
+    out: &mut String,
+    ctx: &Context<'_>,
+    self_ty: &TypeNode,
+    base_name: &str,
+    traits: &UniffiTraitMethods,
+    indent: &str,
+) {
+    let converter = ctx.type_info(self_ty).converter;
+    let receiver = format!("{converter}.lower(self)");
+
+    if let Some(method) = &traits.display_fmt {
+        writeln!(out, "{indent}# `Display` trait implementation.").unwrap();
+        writeln!(out, "{indent}def to_s(io : IO) : Nil").unwrap();
+        emit_call(
+            out,
+            ctx,
+            &method.callable,
+            Some(&receiver),
+            &format!("{indent}  "),
+        );
+        writeln!(out, "{indent}  io << FfiConverterString.lift(result)").unwrap();
+        writeln!(out, "{indent}end").unwrap();
+        writeln!(out).unwrap();
+    }
+
+    if let Some(method) = &traits.debug_fmt {
+        writeln!(out, "{indent}# `Debug` trait implementation.").unwrap();
+        writeln!(out, "{indent}def inspect(io : IO) : Nil").unwrap();
+        emit_call(
+            out,
+            ctx,
+            &method.callable,
+            Some(&receiver),
+            &format!("{indent}  "),
+        );
+        writeln!(out, "{indent}  io << FfiConverterString.lift(result)").unwrap();
+        writeln!(out, "{indent}end").unwrap();
+        writeln!(out).unwrap();
+    }
+
+    if let Some(method) = &traits.eq_eq {
+        writeln!(out, "{indent}# `Eq` trait implementation.").unwrap();
+        writeln!(out, "{indent}def ==(other : {base_name}) : ::Bool").unwrap();
+        emit_call(
+            out,
+            ctx,
+            &method.callable,
+            Some(&receiver),
+            &format!("{indent}  "),
+        );
+        writeln!(out, "{indent}  FfiConverterBoolean.lift(result)").unwrap();
+        writeln!(out, "{indent}end").unwrap();
+        writeln!(out).unwrap();
+    }
+
+    if let Some(method) = &traits.hash_hash {
+        writeln!(out, "{indent}# `Hash` trait implementation.").unwrap();
+        writeln!(out, "{indent}def hash(hasher)").unwrap();
+        emit_call(
+            out,
+            ctx,
+            &method.callable,
+            Some(&receiver),
+            &format!("{indent}  "),
+        );
+        writeln!(
+            out,
+            "{indent}  FfiConverterUInt64.lift(result).hash(hasher)"
+        )
+        .unwrap();
+        writeln!(out, "{indent}end").unwrap();
+        writeln!(out).unwrap();
+    }
+
+    if let Some(method) = &traits.ord_cmp {
+        let ordering = method
+            .callable
+            .return_type
+            .ty
+            .as_ref()
+            .map(|ty| ctx.type_info(ty).lift("result"))
+            .unwrap_or_else(|| "result".to_string());
+        writeln!(out, "{indent}# `Ord` trait implementation.").unwrap();
+        writeln!(out, "{indent}def <=>(other : {base_name}) : Int32").unwrap();
+        emit_call(
+            out,
+            ctx,
+            &method.callable,
+            Some(&receiver),
+            &format!("{indent}  "),
+        );
+        writeln!(out, "{indent}  {ordering}.to_i32").unwrap();
+        writeln!(out, "{indent}end").unwrap();
+        writeln!(out).unwrap();
+    }
 }
 
 fn emit_record_converter(out: &mut String, ctx: &Context<'_>, record: &Record) {
@@ -211,19 +331,24 @@ pub fn emit_enum(out: &mut String, ctx: &Context<'_>, enumeration: &Enum) {
     let name = type_name(&enumeration.name);
     emit_doc(out, "  ", &enumeration.docstring);
     if enumeration.is_flat && !is_error {
-        emit_flat_enum(out, enumeration, &name);
+        emit_flat_enum(out, ctx, enumeration, &name);
     } else {
         emit_union_enum(out, ctx, enumeration, &name, is_error, flat_error);
     }
     emit_enum_converter(out, ctx, enumeration, &name, is_error, flat_error);
 }
 
-fn emit_flat_enum(out: &mut String, enumeration: &Enum, name: &str) {
+fn emit_flat_enum(out: &mut String, ctx: &Context<'_>, enumeration: &Enum, name: &str) {
+    let traits = &enumeration.uniffi_trait_methods;
     writeln!(out, "  enum {name} : Int32").unwrap();
+    if traits.ord_cmp.is_some() {
+        writeln!(out, "    include Comparable({name})").unwrap();
+    }
     for (index, variant) in enumeration.variants.iter().enumerate() {
         emit_doc(out, "    ", &variant.docstring);
         writeln!(out, "    {} = {}", variant_name(&variant.name), index + 1).unwrap();
     }
+    emit_value_trait_methods(out, ctx, &enumeration.self_type, name, traits, "    ");
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
 }
@@ -236,15 +361,30 @@ fn emit_union_enum(
     is_error: bool,
     flat_error: bool,
 ) {
+    let traits = &enumeration.uniffi_trait_methods;
     let base = if is_error { "Exception" } else { "" };
     if base.is_empty() {
         writeln!(out, "  abstract class {name}").unwrap();
     } else {
         writeln!(out, "  abstract class {name} < {base}").unwrap();
     }
-    for (index, variant) in enumeration.variants.iter().enumerate() {
-        emit_variant(out, ctx, name, variant, index, is_error, flat_error);
+    if traits.ord_cmp.is_some() {
+        writeln!(out, "    include Comparable({name})").unwrap();
     }
+    for (index, variant) in enumeration.variants.iter().enumerate() {
+        emit_variant(
+            out,
+            ctx,
+            name,
+            variant,
+            index,
+            is_error,
+            flat_error,
+            traits.eq_eq.is_none(),
+            traits.hash_hash.is_none(),
+        );
+    }
+    emit_value_trait_methods(out, ctx, &enumeration.self_type, name, traits, "    ");
     writeln!(out, "  end").unwrap();
     writeln!(out).unwrap();
 }
@@ -257,6 +397,8 @@ fn emit_variant(
     _index: usize,
     is_error: bool,
     flat_error: bool,
+    emit_field_eq: bool,
+    emit_field_hash: bool,
 ) {
     let variant_name = variant_name(&variant.name);
     emit_doc(out, "    ", &variant.docstring);
@@ -378,14 +520,18 @@ fn emit_variant(
     }
 
     if flat_error {
-        writeln!(out).unwrap();
-        writeln!(out, "      def ==(other : self) : ::Bool").unwrap();
-        writeln!(out, "        message == other.message").unwrap();
-        writeln!(out, "      end").unwrap();
-        writeln!(out).unwrap();
-        writeln!(out, "      def hash(hasher)").unwrap();
-        writeln!(out, "        message.hash(hasher)").unwrap();
-        writeln!(out, "      end").unwrap();
+        if emit_field_eq {
+            writeln!(out).unwrap();
+            writeln!(out, "      def ==(other : self) : ::Bool").unwrap();
+            writeln!(out, "        message == other.message").unwrap();
+            writeln!(out, "      end").unwrap();
+        }
+        if emit_field_hash {
+            writeln!(out).unwrap();
+            writeln!(out, "      def hash(hasher)").unwrap();
+            writeln!(out, "        message.hash(hasher)").unwrap();
+            writeln!(out, "      end").unwrap();
+        }
         writeln!(out, "    end").unwrap();
         writeln!(out).unwrap();
         return;
@@ -401,17 +547,21 @@ fn emit_variant(
             .collect::<Vec<_>>()
             .join(" && ")
     };
-    writeln!(out).unwrap();
-    writeln!(out, "      def ==(other : self) : ::Bool").unwrap();
-    writeln!(out, "        {comparison}").unwrap();
-    writeln!(out, "      end").unwrap();
-    writeln!(out).unwrap();
-    writeln!(out, "      def hash(hasher)").unwrap();
-    for field in &field_names {
-        writeln!(out, "        hasher = @{field}.hash(hasher)").unwrap();
+    if emit_field_eq {
+        writeln!(out).unwrap();
+        writeln!(out, "      def ==(other : self) : ::Bool").unwrap();
+        writeln!(out, "        {comparison}").unwrap();
+        writeln!(out, "      end").unwrap();
     }
-    writeln!(out, "        hasher").unwrap();
-    writeln!(out, "      end").unwrap();
+    if emit_field_hash {
+        writeln!(out).unwrap();
+        writeln!(out, "      def hash(hasher)").unwrap();
+        for field in &field_names {
+            writeln!(out, "        hasher = @{field}.hash(hasher)").unwrap();
+        }
+        writeln!(out, "        hasher").unwrap();
+        writeln!(out, "      end").unwrap();
+    }
     writeln!(out, "    end").unwrap();
     writeln!(out).unwrap();
 }

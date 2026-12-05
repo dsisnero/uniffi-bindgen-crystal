@@ -117,8 +117,9 @@ fn is_borrowed_bytes(arg: &Argument) -> bool {
 /// `lib` argument crashes the Crystal 1.22 codegen ("Module validation failed:
 /// Referring to an instruction in another function"), so keep the calls apart.
 ///
-/// `receiver` is the expression yielding the cloned object handle for method
-/// and trait calls; it is consumed by Rust, hence the clone at every call site.
+/// `receiver` is the already-lowered FFI value for the `uniffi_self` argument:
+/// a cloned object handle (`clone_handle.value`) or a serialized value
+/// (`FfiConverterTypeX.lower(self)`). It is consumed by Rust.
 pub fn emit_call(
     out: &mut String,
     ctx: &Context<'_>,
@@ -189,7 +190,7 @@ fn lower_arguments(
         if ffi_arg.name == "uniffi_self" {
             let receiver =
                 receiver.unwrap_or_else(|| panic!("missing receiver for {}", callable.ffi_func.0));
-            writeln!(out, "{indent}{local} = {receiver}.value").unwrap();
+            writeln!(out, "{indent}{local} = {receiver}").unwrap();
         } else {
             let arg = callable
                 .arguments

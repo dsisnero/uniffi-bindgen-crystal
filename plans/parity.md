@@ -25,6 +25,11 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Trait interfaces: Rust implementations exposed as `...Ref` classes that
   implement the generated module, Crystal implementations passed to Rust
   through the same vtable machinery as callbacks (both directions tested).
+- Exported trait methods: records, enums, objects and errors call Rust for
+  `Debug`/`Display`/`Eq`/`Hash`/`Ord` (upstream `trait-methods` fixture, whose
+  equality/order deliberately ignores fields). Crystal `Comparable` is included
+  when `Ord` is exported. A namespace whose module name collides with a
+  generated type is suffixed with `Bindings` (`TraitMethodsBindings`).
 - Error object types (`Result<_, Arc<Object>>`, trait objects, custom error
   types) are raised as Crystal `Exception` subclasses that keep their Rust
   methods; the upstream `error-types` fixture covers wrapped/unwrapped object
@@ -83,11 +88,11 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 into Rust buffers instead of allocating an `IO::Memory` and copying
 (`benchmarks/converters.cr` is the baseline).
 
-Evidence: 138 specs across arithmetic (11), objects (11), types (12), callbacks
+Evidence: 145 specs across arithmetic (11), objects (11), types (12), callbacks
 (8), futures (6), custom (4), UDL (6), coverall (16), external types (6), async
-foreign calls (8), chronological (10), object errors (3), error types (9),
-keywords (6), enum types (7), type limits (4), large enum (2), struct defaults
-(2), mutable records (2) and docstrings (5).
+foreign calls (8), chronological (10), object errors (3), error types (9), trait
+methods (7), keywords (6), enum types (7), type limits (4), large enum (2),
+struct defaults (2), mutable records (2) and docstrings (5).
 
 ## Gates
 
@@ -98,7 +103,7 @@ keywords (6), enum types (7), type limits (4), large enum (2), struct defaults
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | green |
 | Generate | `scripts/generate.sh` | green |
 | Crystal format | `crystal tool format --check src spec` | green |
-| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 138/138 green |
+| Crystal specs | `CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec` | 145/145 green |
 
 ## Phase status
 
@@ -110,7 +115,7 @@ keywords (6), enum types (7), type limits (4), large enum (2), struct defaults
 | 4 | Objects (`Arc<T>`), constructors, methods, GC lifecycle | done |
 | 5 | Callback interfaces, foreign traits | done |
 | 6 | Async functions / Rust futures | done (free fns, methods, foreign futures) |
-| 7 | Full fixture suite, packaging, CI matrix | fixtures: 19; packaging: `standalone` option; CI: ubuntu+macos matrix |
+| 7 | Full fixture suite, packaging, CI matrix | fixtures: 20; packaging: `standalone` option; CI: ubuntu+macos matrix |
 
 ## Inventory pointers
 

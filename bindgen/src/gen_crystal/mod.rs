@@ -67,10 +67,31 @@ pub struct Context<'a> {
 
 impl Context<'_> {
     pub fn module_name(&self) -> String {
-        self.config
-            .module_name
-            .clone()
-            .unwrap_or_else(|| pipeline::names::module_name(&self.namespace.name))
+        if let Some(name) = &self.config.module_name {
+            return name.clone();
+        }
+        let base = pipeline::names::module_name(&self.namespace.name);
+        // A generated type may share its name with the namespace module (e.g.
+        // `module TraitMethods` + `class TraitMethods`), which is illegal in
+        // Crystal. Suffix the module in that case.
+        let collides = self.namespace.type_definitions.iter().any(|definition| {
+            use pipeline::TypeDefinition;
+            let name = match definition {
+                TypeDefinition::Record(record) => Some(&record.name),
+                TypeDefinition::Enum(enumeration) => Some(&enumeration.name),
+                TypeDefinition::Interface(interface) => Some(&interface.name),
+                TypeDefinition::CallbackInterface(callback) => Some(&callback.name),
+                TypeDefinition::Custom(custom) => Some(&custom.name),
+                _ => None,
+            };
+            name.map(|name| pipeline::names::type_name(name) == base)
+                .unwrap_or(false)
+        });
+        if collides {
+            format!("{base}Bindings")
+        } else {
+            base
+        }
     }
 
     pub fn lib_name(&self) -> String {
