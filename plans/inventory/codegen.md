@@ -76,6 +76,9 @@ method receives `uniffi_future_callback`, `uniffi_callback_data` and a
 `*mut ForeignFutureDroppedCallbackStruct` out-parameter, and the foreign side
 completes later with a `ForeignFutureResult<T>` struct.
 
+See `docs/crystal_c_bindings.md` for the general Crystal/C interop notes this
+section is distilled from.
+
 Crystal represents C function pointers as `Proc` types. A `Proc` is *two*
 words (`{fn_ptr, closure_data}`); a C function pointer is one. Crystal expands
 and shrinks `Proc` values at direct C ABI interchanges (lib calls, struct field

@@ -43,6 +43,13 @@ Generated files:
 - `lib_<namespace>.cr` – `lib` declarations for every Rust FFI symbol.
 - `<namespace>.cr` – public API, `FfiConverter` modules and call helpers.
 
+## Documentation
+
+- [`docs/crystal_c_bindings.md`](docs/crystal_c_bindings.md) — Crystal ↔ C
+  callbacks, `Proc` vs function pointers, `Box.box`, `Void*` workarounds, and
+  the foreign-future implementation notes.
+- [`plans/parity.md`](plans/parity.md) — feature status and next steps.
+
 ## Development
 
 ```bash
