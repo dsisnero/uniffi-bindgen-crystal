@@ -40,7 +40,11 @@ Where things live:
 - `runtime/uniffi_runtime.cr` – hand-written Crystal runtime, embedded with
   `include_str!`.
 - `fixtures/<name>/` – Rust crate and, when needed, extra characterization
-  functions (marked as not upstream in the source).
+  functions (marked as not upstream in the source);
+  `fixtures/ext-types/` holds the multi-crate external-type fixtures.
 - `benchmarks/converters.cr` – converter/call-path baseline (run after
   `scripts/generate.sh`).
+- `docs/CONFIGURATION.md` – every `[bindings.crystal]` key and CLI flag.
+- `docs/RELEASE.md` / `CHANGELOG.md` – versioning and release notes.
+- `CONTRIBUTING.md` – contribution process and directory table.
 - `docs/crystal_c_bindings.md` – Crystal ↔ C callback/function-pointer notes.

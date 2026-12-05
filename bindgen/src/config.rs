@@ -62,25 +62,36 @@ impl Config {
     pub fn from_toml_str(text: &str, path: &Utf8Path) -> Result<Self> {
         let root: toml::Value =
             toml::from_str(text).with_context(|| format!("parsing config file '{path}'"))?;
-        Ok(Self::from_value(&root))
+        Self::from_value(&root).with_context(|| format!("reading [bindings.crystal] from '{path}'"))
     }
 
-    pub fn from_value(root: &toml::Value) -> Self {
-        root.get("bindings")
+    /// Extract `[bindings.crystal]`, defaulting when the section is absent.
+    ///
+    /// Unknown keys are an error: silently falling back to defaults would drop
+    /// settings that the user did write (for example an option this generator
+    /// does not support).
+    pub fn from_value(root: &toml::Value) -> Result<Self> {
+        let Some(crystal) = root
+            .get("bindings")
             .and_then(|bindings| bindings.get("crystal"))
-            .and_then(|crystal| crystal.clone().try_into().ok())
-            .unwrap_or_default()
+        else {
+            return Ok(Self::default());
+        };
+        crystal
+            .clone()
+            .try_into()
+            .context("invalid [bindings.crystal] section")
     }
 
     /// Overlay the crate-level `uniffi.toml` config on top of this one.
-    pub fn for_namespace(&self, config_toml: Option<&str>) -> Config {
+    pub fn for_namespace(&self, config_toml: Option<&str>) -> Result<Config> {
         let mut merged = self.clone();
         if let Some(text) = config_toml {
-            if let Ok(value) = toml::from_str::<toml::Value>(text) {
-                merged.overlay(Config::from_value(&value));
-            }
+            let value: toml::Value =
+                toml::from_str(text).context("parsing the crate's uniffi.toml")?;
+            merged.overlay(Config::from_value(&value)?);
         }
-        merged
+        Ok(merged)
     }
 
     fn overlay(&mut self, other: Config) {
@@ -103,7 +114,7 @@ mod tests {
 
     fn parse(text: &str) -> Config {
         let value: toml::Value = toml::from_str(text).unwrap();
-        Config::from_value(&value)
+        Config::from_value(&value).unwrap()
     }
 
     #[test]
@@ -121,9 +132,11 @@ mod tests {
     #[test]
     fn crate_config_overlays_cli_config() {
         let base = parse("[bindings.crystal]\nstandalone = false\nmodule_name = \"Base\"");
-        let merged = base.for_namespace(Some(
-            "[bindings.crystal]\nmodule_name = \"Crate\"\ncustom_types.Foo.type_name = \"Foo\"",
-        ));
+        let merged = base
+            .for_namespace(Some(
+                "[bindings.crystal]\nmodule_name = \"Crate\"\ncustom_types.Foo.type_name = \"Foo\"",
+            ))
+            .unwrap();
         assert!(!merged.standalone, "explicit false must not be overwritten");
         assert_eq!(merged.module_name.as_deref(), Some("Crate"));
         assert!(merged.custom_types.contains_key("Foo"));
@@ -135,10 +148,12 @@ mod tests {
             "[bindings.crystal]\nmodule_name = \"Base\"\ncdylib_name = \"base_lib\"\n\
              mutable_records = [\"FromCli\"]",
         );
-        let merged = base.for_namespace(Some(
-            "[bindings.crystal]\ncdylib_name = \"crate_lib\"\nomit_checksums = true\n\
-             mutable_records = [\"FromCrate\"]",
-        ));
+        let merged = base
+            .for_namespace(Some(
+                "[bindings.crystal]\ncdylib_name = \"crate_lib\"\nomit_checksums = true\n\
+                 mutable_records = [\"FromCrate\"]",
+            ))
+            .unwrap();
         // Unset crate-level keys keep the CLI value.
         assert_eq!(merged.module_name.as_deref(), Some("Base"));
         // Set crate-level keys win.
@@ -151,18 +166,29 @@ mod tests {
     }
 
     #[test]
-    fn for_namespace_ignores_missing_or_invalid_config() {
+    fn for_namespace_without_crate_config_keeps_cli_config() {
         let base = parse("[bindings.crystal]\nmodule_name = \"Base\"");
         assert_eq!(
-            base.for_namespace(None).module_name.as_deref(),
+            base.for_namespace(None).unwrap().module_name.as_deref(),
             Some("Base")
         );
-        assert_eq!(
-            base.for_namespace(Some("not = valid = toml"))
-                .module_name
-                .as_deref(),
-            Some("Base")
-        );
+    }
+
+    #[test]
+    fn invalid_crate_config_is_an_error() {
+        let base = parse("[bindings.crystal]\nmodule_name = \"Base\"");
+        let error = base
+            .for_namespace(Some("not = valid = toml"))
+            .expect_err("malformed crate config must not be ignored");
+        assert!(error.to_string().contains("uniffi.toml"), "{error}");
+    }
+
+    #[test]
+    fn unknown_keys_are_rejected() {
+        let value: toml::Value =
+            toml::from_str("[bindings.crystal]\nmodule_name = \"X\"\nbogus_key = 1").unwrap();
+        let error = Config::from_value(&value).expect_err("unknown keys must not be ignored");
+        assert!(error.to_string().contains("bindings.crystal"), "{error}");
     }
 
     #[test]

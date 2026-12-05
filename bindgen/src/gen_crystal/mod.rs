@@ -35,7 +35,7 @@ pub fn generate(
         .namespaces
         .values()
         .map(|ns| config.for_namespace(ns.config_toml.as_deref()))
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
     let standalone = namespace_configs.iter().all(|config| config.standalone);
     let custom_types = pipeline::types::CustomTypeRegistry::new(
         root.namespaces

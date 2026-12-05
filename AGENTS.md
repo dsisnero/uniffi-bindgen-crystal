@@ -12,8 +12,12 @@ Guidance for agents working in this repository.
   every output directory.
 - `src/` – Crystal shard entrypoint (re-exports the runtime).
 - `spec/` – Crystal specs against generated bindings from `fixtures/`.
-- `fixtures/` – Rust crates that exercise the generator.
+- `fixtures/` – Rust crates that exercise the generator (`fixtures/ext-types/`
+  holds the multi-crate external-type fixtures).
+- `benchmarks/` – converter and call-path micro-benchmarks.
+- `docs/` – configuration, release, resuming and Crystal/C interop notes.
 - `plans/` – implementation plan, parity status and inventory.
+- `CHANGELOG.md` – release notes; update it with every user-visible change.
 
 ## How to resume
 
@@ -27,8 +31,19 @@ Guidance for agents working in this repository.
    ```
 
 4. Pick the first unfinished item from `plans/parity.md` → **What's next**,
-   port the upstream behavior and its tests, then update the plan entry and
-   commit atomically (`port: <feature>`).
+   port the upstream behavior and its tests, then update the plan entry, add a
+   `CHANGELOG.md` bullet for user-visible changes, and commit atomically
+   (`port: <feature>`).
+
+## Documentation map
+
+- `README.md` – install, usage, linking, generated-file overview.
+- `docs/CONFIGURATION.md` – every `[bindings.crystal]` key and CLI flag.
+- `docs/RELEASE.md` – versioning (`vX.Y.Z+vA.B.C`) and release steps.
+- `CHANGELOG.md` – release notes, same shape as the sibling generators.
+- `CONTRIBUTING.md` / `CODE_OF_CONDUCT.md` – contribution process.
+- `docs/resuming.md` – cold-start workflow for agents and maintainers.
+- `docs/crystal_c_bindings.md` – Crystal ↔ C callbacks and function pointers.
 
 ## Source of truth
 
