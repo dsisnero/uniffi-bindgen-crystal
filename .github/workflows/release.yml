@@ -1,0 +1,48 @@
+name: Release
+
+# Builds the CLI and publishes it (plus the runtime shard sources) on `v*` tags.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: uniffi-bindgen-crystal-x86_64-unknown-linux-gnu
+          - os: macos-latest
+            artifact: uniffi-bindgen-crystal-aarch64-apple-darwin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build CLI
+        run: cargo build --release --locked -p uniffi-bindgen-crystal
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp target/release/uniffi-bindgen-crystal dist/
+          cp runtime/uniffi_runtime.cr dist/
+          cp README.md shard.yml dist/
+          tar -C dist -czf "${{ matrix.artifact }}.tar.gz" .
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}.tar.gz

@@ -17,9 +17,45 @@ Supported: primitives, strings, bytes, records, enums, errors (rich, flat and
 object errors),
 objects (`Arc<T>`), callback interfaces, trait interfaces, async functions and
 async foreign calls,
-custom types, UDL and proc-macro interfaces, defaults and contract/checksum
-verification. The upstream `coverall` fixture runs end to end.
+custom types (local, external and remote), UDL and proc-macro interfaces,
+external types across namespaces, defaults and contract/checksum verification.
+The upstream `coverall` and `ext-types` fixtures run end to end.
 See `plans/parity.md` for the live status and `plans/inventory/` for details.
+
+## Install
+
+### CLI
+
+```bash
+cargo install --path bindgen --locked
+```
+
+or build it from a checkout:
+
+```bash
+cargo build --release -p uniffi-bindgen-crystal
+target/release/uniffi-bindgen-crystal --help
+```
+
+### Runtime shard
+
+Generated directories are self-contained by default: they include
+`uniffi_runtime.cr`. To share one runtime between several generated crates,
+set `standalone = false` in the generating crate's `uniffi.toml`:
+
+```toml
+[bindings.crystal]
+standalone = false
+```
+
+Generated files then emit `require "uniffi-bindgen-crystal"` instead of a
+relative runtime require, so add the shard to the consuming application:
+
+```yaml
+dependencies:
+  uniffi-bindgen-crystal:
+    github: dsisnero/uniffi-bindgen-crystal
+```
 
 ## Usage
 
@@ -38,10 +74,8 @@ CRYSTAL_LIBRARY_PATH=target/debug crystal run out/try.cr
 format); a crate-level `uniffi.toml` next to the Rust crate is discovered
 automatically.
 
-By default each output directory is self-contained: it includes
-`uniffi_runtime.cr`. Set `standalone = false` in `[bindings.crystal]` to omit
-the runtime and emit `require "uniffi-bindgen-crystal"` instead, so several
-generated crates can share the runtime shard.
+Each output directory is self-contained by default (see
+[Install → Runtime shard](#runtime-shard) for `standalone = false`).
 
 `--crate <name>` limits generation to one crate in the library, and
 `--config uniffi.toml` reads `[bindings.crystal]` settings.
@@ -57,12 +91,14 @@ Generated files:
 Converter micro-benchmarks (run after `scripts/generate.sh`):
 
 ```bash
-CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal run benchmarks/converters.cr
+CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal run --release benchmarks/converters.cr
 ```
 
-Typical local numbers (Apple silicon, debug build): numeric call ~7.3M ops/s,
-string round-trip ~1.0M ops/s, rich enum ~175K ops/s, object method ~800K
-ops/s, large mixed record ~11K ops/s.
+Typical local numbers (Apple silicon, release build): numeric call ~12.5M
+ops/s, string round-trip ~1.5M ops/s, rich enum ~600K ops/s, flat enum call
+~1.25M ops/s, object method ~1.3M ops/s, large mixed record ~37K ops/s. Composed
+buffered types lower directly into Rust memory; see
+`plans/inventory/codegen.md` for before/after measurements.
 
 ## Documentation
 
