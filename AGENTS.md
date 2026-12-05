@@ -17,8 +17,8 @@ Guidance for agents working in this repository.
 
 ## How to resume
 
-1. Read `plans/parity.md` → **Where we are** for current focus, next up and
-   gate state.
+1. Read `plans/parity.md` → **Where we are** and **What's next** for current
+   state, prioritized tasks and gate results.
 2. `git status` and `git log --oneline -5` to confirm the working tree.
 3. Run the gates before changing anything:
 
@@ -26,9 +26,9 @@ Guidance for agents working in this repository.
    scripts/check.sh
    ```
 
-4. Pick the next item from `plans/parity.md`, port the upstream behavior and
-   its tests, then update the plan entry and commit atomically
-   (`port: <feature>`).
+4. Pick the first unfinished item from `plans/parity.md` → **What's next**,
+   port the upstream behavior and its tests, then update the plan entry and
+   commit atomically (`port: <feature>`).
 
 ## Source of truth
 
@@ -60,8 +60,13 @@ Guidance for agents working in this repository.
 - `@[Extern]` structs are required in `lib` declarations; user-facing code may
   still hold them by value as long as the local-variable pattern is followed.
 - `UniFFI::Foo` only works for constants/types; call methods as `UniFFI.foo`.
-- Crystal requires defaulted parameters to be last, unlike UDL. Non-trailing
-  UDL defaults are generated as required parameters.
+- Crystal requires defaulted parameters to be last, unlike UDL. Records and
+  enum variants with non-trailing defaults use a named-only initializer
+  (`*,`), and converters construct variants with named arguments.
+- Enum variant classes can shadow generated types and Crystal built-ins
+  (`For::Return`, `Value::String`, `Value::Bool`); qualify those field types
+  (`Module::Type`, `::String`, `::Bool`). A namespace module that would collide
+  with a generated type gets a `Bindings` suffix (`TraitMethodsBindings`).
 - C function pointers that Rust hands us and we must store (foreign-future
   completers) are declared as `Void*` and reconstructed locally with
   `Proc(...).new(ptr, Pointer(Void).null)`. Crystal represents a C function

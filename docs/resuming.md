@@ -1,7 +1,8 @@
 # Resuming work
 
-1. **Read the state, not the history.** `plans/parity.md` → *Where we are* is
-   authoritative for focus, next step and gate state.
+1. **Read the state, not the history.** `plans/parity.md` → *Where we are* and
+   *What's next* are authoritative for current state, prioritized tasks and
+   gate results.
 2. **Confirm the tree.** `git status`, `git log --oneline -5`.
 3. **Run the gates before editing.** `scripts/check.sh`.
 4. **Pick one feature.** Read the upstream module and its nearest upstream
@@ -23,6 +24,14 @@ CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec
 CRYSTAL_LIBRARY_PATH=$PWD/target/debug crystal spec spec/arithmetic_spec.cr
 ```
 
+Cold-start check (expect a clean tree and 145 specs):
+
+```bash
+git status --short
+git log --oneline -5
+scripts/check.sh
+```
+
 Where things live:
 
 - `bindgen/src/pipeline/` – IR helpers (names, type mapping, FFI type names).
@@ -32,3 +41,6 @@ Where things live:
   `include_str!`.
 - `fixtures/<name>/` – Rust crate and, when needed, extra characterization
   functions (marked as not upstream in the source).
+- `benchmarks/converters.cr` – converter/call-path baseline (run after
+  `scripts/generate.sh`).
+- `docs/crystal_c_bindings.md` – Crystal ↔ C callback/function-pointer notes.
