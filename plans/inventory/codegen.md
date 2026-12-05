@@ -76,27 +76,41 @@ method receives `uniffi_future_callback`, `uniffi_callback_data` and a
 `*mut ForeignFutureDroppedCallbackStruct` out-parameter, and the foreign side
 completes later with a `ForeignFutureResult<T>` struct.
 
-Crystal 1.22 cannot move the completer around as a `Proc`: a proc that needs to
-carry it into a fiber becomes a closure whose environment Rust never passes, and
-forwarding a C function-pointer parameter to another method can fail LLVM
-verification (`Call parameter type does not match function signature!`).
+Crystal represents C function pointers as `Proc` types. A `Proc` is *two*
+words (`{fn_ptr, closure_data}`); a C function pointer is one. Crystal expands
+and shrinks `Proc` values at direct C ABI interchanges (lib calls, struct field
+assignment), but a **`Proc`-typed parameter inside a C callback signature is
+one word in the callee while the same type is two words when passed to a
+regular Crystal method**. Forwarding such a parameter to a method therefore
+produces an LLVM verification failure:
 
-The generator sidesteps Crystal's Proc packing entirely:
+```
+Module validation failed: Call parameter type does not match function signature!
+  ptr %uniffi_future_callback
+  %"->" = type { ptr, ptr }
+```
+
+(`crystal-lang/crystal#9249` has the same ICE message for an unrelated
+nilable-narrowing bug; the shape here is the `Proc` duality described in
+`Proc`'s docs and on the forum: "`Proc` vs. function pointer", posts 1-2 and
+11, where a C function pointer taking another C function pointer is affected.)
+
+The generator never lets a `Proc` cross that boundary:
 
 1. `pipeline::ffi::ffi_type_name` lowers `FfiType::Function` names starting with
-   `ForeignFutureComplete` to `Void*`. Logically identical ABI, but no Crystal
-   Proc value crosses a boundary.
-2. The vtable proc forwards the `Void*` to a normal module method, which
-   registers `{completer, callback_data}` in `UniFFI::ForeignFutures` and spawns
-   a fiber (ordinary method bodies may use closures/spawn freely).
+   `ForeignFutureComplete` to `Void*`. Logically identical ABI, no `Proc`
+   value involved.
+2. The vtable proc forwards the `Void*` to a normal module method, which roots
+   `{completer, callback_data}` in `UniFFI::ForeignFutures` and spawns a fiber.
 3. The fiber reconstructs the callback locally with
-   `Proc(UInt64, Result, Nil).new(state.completer, Pointer(Void).null)` — this
-   emits a direct C-ABI call — and invokes it only if the registry still holds
-   the state.
+   `Proc(UInt64, Result, Nil).new(state.completer, Pointer(Void).null)` and
+   invokes it only if the registry still holds the state. This is the same
+   pattern Crystal's own stdlib uses for C-provided function pointers
+   (`src/xml.cr:201`, `src/crystal/system/win32/iocp.cr:25`).
 4. `ForeignFutureDroppedCallback` calls `ForeignFutures#cancel(handle)`, which
    unroots the state; the fiber's `take` then returns nil and the result is
    discarded.
 
-The same `Void*` trick is safe for any callback that Rust provides and the
-foreign side stores for later, provided the type is only ever called through
-`Proc.new(ptr, nil)`.
+This is also the forum-endorsed workaround for lib structs whose function
+pointers take other function pointers, and it matches the `Box.box` guidance in
+`Proc`'s documentation for C callbacks with user data.
