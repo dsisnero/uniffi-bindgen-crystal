@@ -92,8 +92,10 @@ Module validation failed: Call parameter type does not match function signature!
 
 (`crystal-lang/crystal#9249` has the same ICE message for an unrelated
 nilable-narrowing bug; the shape here is the `Proc` duality described in
-`Proc`'s docs and on the forum: "`Proc` vs. function pointer", posts 1-2 and
-11, where a C function pointer taking another C function pointer is affected.)
+`Proc`'s docs and on the forum: "`Proc` vs. function pointer"
+<https://forum.crystal-lang.org/t/proc-vs-function-pointer/9121>, posts 1-2
+and 11, where a C function pointer taking another C function pointer is
+affected.)
 
 The generator never lets a `Proc` cross that boundary:
 
@@ -112,5 +114,15 @@ The generator never lets a `Proc` cross that boundary:
    discarded.
 
 This is also the forum-endorsed workaround for lib structs whose function
-pointers take other function pointers, and it matches the `Box.box` guidance in
-`Proc`'s documentation for C callbacks with user data.
+pointers take other function pointers (thread 9121, post 11), and it matches
+the `Box.box` guidance in `Proc`'s documentation for C callbacks with user
+data.
+
+Tradeoff: `Void*` gives up the compiler's signature checking for that one
+parameter (asterite's objection in
+<https://forum.crystal-lang.org/t/passing-crystal-callbacks-to-c-structs-with-safe-user-interfaces/499>).
+It is acceptable here only because the pointer never escapes
+`ForeignFutures`, is immediately rebuilt as a typed `Proc` with
+`Proc(..., Nil).new(ptr, nil)`, and is only ever invoked with the exact
+`ForeignFutureResult<T>` struct matching that vtable method. A future `CProc`
+type would remove the tradeoff entirely.
