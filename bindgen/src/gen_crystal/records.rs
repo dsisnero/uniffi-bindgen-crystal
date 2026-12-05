@@ -299,12 +299,46 @@ fn emit_variant(
         writeln!(out, "        super(message)").unwrap();
     } else if !fields.is_empty() {
         writeln!(out).unwrap();
-        let params = fields
+        let defaults: Vec<Option<String>> = variant
+            .fields
             .iter()
-            .map(|(field, ty)| format!("@{field} : {ty}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        writeln!(out, "      def initialize({params})").unwrap();
+            .enumerate()
+            .map(|(index, field)| {
+                let storage = field_name(index, &field.name, &variant.fields_kind);
+                let info = ctx.type_info_shadowed(&field.ty, &shadowed);
+                field.default.as_ref().and_then(|default| {
+                    let arg = crate::pipeline::Argument {
+                        name: storage.clone(),
+                        orig_name: field.orig_name.clone(),
+                        ty: field.ty.clone(),
+                        pass_by: crate::pipeline::PassBy::Value,
+                        optional: false,
+                        default: Some(default.clone()),
+                    };
+                    crate::gen_crystal::functions::default_expr(&arg, &info.ty)
+                })
+            })
+            .collect();
+        let trailing = defaults.iter().rev().take_while(|d| d.is_some()).count();
+        let all_trailing = trailing == defaults.iter().filter(|d| d.is_some()).count();
+        let mut params = Vec::new();
+        for (index, ((field, ty), default)) in fields.iter().zip(defaults.iter()).enumerate() {
+            let mut param = format!("@{field} : {ty}");
+            let apply = if all_trailing {
+                index >= defaults.len() - trailing
+            } else {
+                true
+            };
+            if apply {
+                if let Some(default) = default {
+                    param.push_str(" = ");
+                    param.push_str(default);
+                }
+            }
+            params.push(param);
+        }
+        let splat = if all_trailing { "" } else { "*, " };
+        writeln!(out, "      def initialize({splat}{})", params.join(", ")).unwrap();
     } else {
         writeln!(out).unwrap();
         writeln!(out, "      def initialize").unwrap();
@@ -496,11 +530,26 @@ fn emit_enum_converter(
         if fields.is_empty() {
             writeln!(out, "      when {} then {name}::{vname}.new", index + 1).unwrap();
         } else {
+            let arguments = variant
+                .fields
+                .iter()
+                .enumerate()
+                .zip(fields.iter())
+                .map(|((field_index, field), value)| {
+                    let name = field_name(field_index, &field.name, &variant.fields_kind);
+                    let storage = if matches!(variant.fields_kind, FieldsKind::Named) {
+                        storage_field_name(is_error, &name)
+                    } else {
+                        name
+                    };
+                    format!("{storage}: {value}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             writeln!(
                 out,
-                "      when {} then {name}::{vname}.new({})",
-                index + 1,
-                fields.join(", ")
+                "      when {} then {name}::{vname}.new({arguments})",
+                index + 1
             )
             .unwrap();
         }

@@ -114,6 +114,19 @@ impl Context<'_> {
         pipeline::types::type_info_with(ty, &self.namespace.name, &self.config.custom_types)
     }
 
+    pub fn type_info_shadowed(
+        &self,
+        ty: &pipeline::TypeNode,
+        shadowed: &[String],
+    ) -> pipeline::types::TypeInfo {
+        pipeline::types::type_info_shadowed(
+            ty,
+            &self.namespace.name,
+            &self.config.custom_types,
+            shadowed,
+        )
+    }
+
     pub fn converter_emitted(&self, canonical_name: &str) -> bool {
         self.emitted_converters.borrow().contains(canonical_name)
     }

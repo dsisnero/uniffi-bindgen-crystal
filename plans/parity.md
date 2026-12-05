@@ -38,7 +38,8 @@ Live status for the Crystal bindings generator. Upstream source of truth:
 - Coverall (`fixtures/coverall`, upstream UDL + macros): dictionaries with
   object fields, data-carrying enums, flat/rich errors, `Arc<Self>` methods,
   fallible constructors, trait objects in both directions.
-- Record defaults: non-trailing UDL defaults use a named-only initializer
+- Defaults: record fields, function arguments and enum variant fields apply
+  UDL/proc-macro defaults; non-trailing defaults use a named-only initializer
   (validated by the upstream `struct-default-values` fixture).
 - Shadowing: variant names can shadow both generated types and Crystal
   built-ins (`For::Return`, `Value::String`, `Value::Bool`); field types and

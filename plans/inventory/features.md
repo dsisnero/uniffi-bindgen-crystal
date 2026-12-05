@@ -37,7 +37,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Custom types | builtin + into/from custom | `general/records.rs` | done | custom |
 | External types | converter from another namespace | `general/type_definitions_from_api.rs` | done (records, objects, enums, traits) | ext-two |
 | Docstrings | rendered as Crystal comments | `general/nodes.rs` | done for types | – |
-| Default values | literals + `Default(T)` | `general/default.rs` | done (named-only fallback) | udl |
+| Default values | literals + `Default(T)` | `general/default.rs` | done (records, arguments, enum variant fields; named-only fallback) | udl, struct-default-values, enum-types |
 | UDL interfaces | metadata embedded from `.udl` | `uniffi_udl` | done | udl |
 
 ## Fixtures

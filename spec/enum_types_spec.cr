@@ -53,6 +53,10 @@ describe "enum types fixture" do
   end
 
   it "constructs enums with defaulted variant fields" do
+    defaults = EnumTypes::NamedEnumWithDefaults::I.new
+    defaults.d.should eq 0_u8
+    defaults.e.should eq 1_u8
+
     value = EnumTypes::NamedEnumWithDefaults::I.new(d: 1_u8, e: 2_u8)
     value.d.should eq 1_u8
     value.e.should eq 2_u8
