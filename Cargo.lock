@@ -1261,6 +1261,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "uniffi-fixture-docstring"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "uniffi",
+]
+
+[[package]]
 name = "uniffi-fixture-enum-types"
 version = "0.1.0"
 dependencies = [
@@ -1308,6 +1316,13 @@ dependencies = [
 
 [[package]]
 name = "uniffi-fixture-large-enum"
+version = "0.1.0"
+dependencies = [
+ "uniffi",
+]
+
+[[package]]
+name = "uniffi-fixture-mutable-records"
 version = "0.1.0"
 dependencies = [
  "uniffi",

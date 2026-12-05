@@ -25,6 +25,9 @@ pub struct Config {
     pub standalone: bool,
     /// Crystal mappings for UniFFI custom types.
     pub custom_types: crate::pipeline::types::CustomTypes,
+    /// Record names (Rust or renamed) whose fields should get setters.
+    /// Crystal records are immutable by default (`getter`), matching upstream.
+    pub mutable_records: Vec<String>,
 }
 
 impl Default for Config {
@@ -35,11 +38,18 @@ impl Default for Config {
             omit_checksums: false,
             standalone: true,
             custom_types: Default::default(),
+            mutable_records: Vec::new(),
         }
     }
 }
 
 impl Config {
+    pub fn is_mutable_record(&self, name: &str, orig_name: &str) -> bool {
+        self.mutable_records
+            .iter()
+            .any(|candidate| candidate == name || candidate == orig_name)
+    }
+
     pub fn from_toml(config_path: &Option<camino::Utf8PathBuf>) -> Result<Self> {
         let Some(path) = config_path else {
             return Ok(Self::default());
@@ -83,6 +93,7 @@ impl Config {
         self.omit_checksums |= other.omit_checksums;
         self.standalone &= other.standalone;
         self.custom_types.extend(other.custom_types);
+        self.mutable_records.extend(other.mutable_records);
     }
 }
 

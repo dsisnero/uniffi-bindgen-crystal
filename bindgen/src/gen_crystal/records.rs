@@ -45,12 +45,16 @@ pub fn emit_record(out: &mut String, ctx: &Context<'_>, record: &Record) {
     let name = type_name(&record.name);
     emit_doc(out, "  ", &record.docstring);
     writeln!(out, "  struct {name}").unwrap();
+    let mutable = ctx
+        .config
+        .is_mutable_record(&record.name, &record.orig_name);
     for field in &record.fields {
         emit_doc(out, "    ", &field.docstring);
         let info = ctx.type_info(&field.ty);
+        let accessor = if mutable { "property" } else { "getter" };
         writeln!(
             out,
-            "    property {} : {}",
+            "    {accessor} {} : {}",
             member_name(&field.name),
             info.ty
         )

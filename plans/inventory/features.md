@@ -36,7 +36,7 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | Async callbacks | ForeignFuture contract | `general/ffi_async_data.rs` | done (incl. cancellation) | async-callbacks |
 | Custom types | builtin + into/from custom | `general/records.rs` | done | custom |
 | External types | converter from another namespace | `general/type_definitions_from_api.rs` | done (records, objects, enums, traits) | ext-two |
-| Docstrings | rendered as Crystal comments | `general/nodes.rs` | done for types | – |
+| Docstrings | rendered as Crystal comments | `general/nodes.rs` | done (all node kinds) | docstring |
 | Default values | literals + `Default(T)` | `general/default.rs` | done (records, arguments, enum variant fields; named-only fallback) | udl, struct-default-values, enum-types |
 | UDL interfaces | metadata embedded from `.udl` | `uniffi_udl` | done | udl |
 
@@ -61,6 +61,8 @@ Go/C#/Zig generators target 0.31/0.32 and use `ComponentInterface`; their
 | type-limits | `fixtures/type-limits` (upstream) | numeric bounds, NaN/inf, strings, bytes | green |
 | large-enum | `fixtures/large-enum` (upstream) | recursive enum with ~100 variants, builtin name shadowing | green |
 | struct-default-values | `fixtures/struct-default-values` (upstream) | non-trailing record defaults | green |
+| mutable-records | `fixtures/mutable-records` (upstream) | immutable default + `mutable_records` config | green |
+| docstring | `fixtures/docstring` (upstream) | docstrings on every node kind | green |
 | callbacks | `fixtures/callbacks` | callback interfaces | todo |
 | futures | `examples/futures` | async | todo |
 | traits | `examples/traits` | foreign traits | todo |

@@ -47,6 +47,11 @@ pub fn render(ctx: &Context<'_>) -> Result<String> {
         )
         .unwrap();
     }
+    if let Some(docstring) = &ns.docstring {
+        for line in docstring.lines() {
+            writeln!(out, "# {line}").unwrap();
+        }
+    }
     writeln!(out).unwrap();
     writeln!(out, "module {module}").unwrap();
 
