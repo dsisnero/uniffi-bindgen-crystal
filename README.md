@@ -185,6 +185,12 @@ fixture crates (including upstream `coverall`, `ext-types`, `error-types`,
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). This project
 follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
+## Used by
+
+- [cedarling](https://github.com/dsisnero/cedarling) — Crystal bindings for the
+  Cedarling policy decision point (objects, batch authz, logs, UDL-free
+  proc-macro interface with external custom types).
+
 ## License
 
 [MIT](LICENSE)
