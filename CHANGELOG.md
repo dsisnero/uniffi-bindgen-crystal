@@ -53,6 +53,9 @@ First release. Targets `uniffi-rs` 0.33.0
   available crates instead of writing an empty directory.
 - Invalid or unknown keys in `[bindings.crystal]` are reported as errors instead
   of silently resetting the configuration to defaults.
+- Generating from a compiled library no longer requires a Cargo project in the
+  current directory; `cargo metadata` is mandatory only for `src:` and `.udl`
+  sources, so bindings can be regenerated from a language shard.
 - Custom-type configuration is resolved from the namespace that defines the
   type, so external custom types keep their Crystal name and converter.
 - Pre-epoch timestamps encode the negative whole-second part plus a positive
